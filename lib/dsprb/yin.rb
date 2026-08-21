@@ -13,22 +13,31 @@ module DSP
     # A global minimum above this is too shallow to call the frame voiced.
     DEFAULT_VOICED_THRESHOLD = 0.35
 
-    # Decimation target, an order above twice the highest tracked f0, so that
-    # periodicity survives while the O(window * lags) search stays cheap.
+    # An order above twice the highest tracked f0, so periodicity survives while
+    # the O(window * lags) search stays cheap.
     DEFAULT_WORKING_RATE = 5512.5
 
-    # Bounds the lag search for pathological rate and frequency combinations.
     MAXIMUM_LAG = 10_000
 
-    attr_reader :minimum_frequency, :maximum_frequency, :hop_seconds, :threshold, :voiced_threshold, :working_rate
+    attr_reader(
+      :minimum_frequency,
+      :maximum_frequency,
+      :hop_seconds,
+      :threshold,
+      :voiced_threshold,
+      :working_rate,
+      :minimum_rms
+    )
 
+    # minimum_rms reports frames quieter than it unvoiced without searching.
     def initialize(
       minimum_frequency: DEFAULT_MINIMUM_HZ,
       maximum_frequency: DEFAULT_MAXIMUM_HZ,
       hop_seconds: DEFAULT_HOP_SECONDS,
       threshold: DEFAULT_THRESHOLD,
       voiced_threshold: DEFAULT_VOICED_THRESHOLD,
-      working_rate: DEFAULT_WORKING_RATE
+      working_rate: DEFAULT_WORKING_RATE,
+      minimum_rms: 0.0
     )
       @minimum_frequency = Float(minimum_frequency)
       @maximum_frequency = Float(maximum_frequency)
@@ -36,13 +45,14 @@ module DSP
       @threshold = Float(threshold)
       @voiced_threshold = Float(voiced_threshold)
       @working_rate = Float(working_rate)
+      @minimum_rms = Float(minimum_rms)
 
       validate!
       freeze
     end
 
     def call(waveform)
-      reduced = Decimator.new(Decimator.factor_for(waveform.sample_rate, @working_rate)).call(waveform)
+      reduced = Decimator.to(waveform, @working_rate)
       rate = reduced.sample_rate
       shortest = (rate / @maximum_frequency).floor.clamp(2, MAXIMUM_LAG)
       longest = (rate / @minimum_frequency).ceil.clamp(shortest + 2, MAXIMUM_LAG)
@@ -63,8 +73,9 @@ module DSP
         )
       end
 
-      raise ArgumentError, "hop_seconds must be positive, got #{@hop_seconds}" unless @hop_seconds.positive?
-      raise ArgumentError, "working_rate must be positive, got #{@working_rate}" unless @working_rate.positive?
+      Check.positive!(@hop_seconds, "hop_seconds")
+      Check.positive!(@working_rate, "working_rate")
+      Check.non_negative!(@minimum_rms, "minimum_rms")
     end
 
     def track(samples, rate:, window:, hop:, shortest:, longest:)
@@ -74,10 +85,16 @@ module DSP
 
       position = 0
       while position + window + longest <= samples.length
-        normalized = cumulative_mean_difference(samples, position, window, shortest, longest)
-        frequency, weight = evaluate(normalized, select_lag(normalized, shortest, longest), shortest, longest, rate)
-        f0 << frequency
-        confidence << weight
+        if quiet?(samples, position, window)
+          f0 << 0.0
+          confidence << 0.0
+        else
+          normalized, lag = search(samples, position, window, shortest, longest)
+          frequency, weight = evaluate(normalized, lag, shortest, longest, rate)
+          f0 << frequency
+          confidence << weight
+        end
+
         times << (position / rate)
         position += hop
       end
@@ -85,67 +102,68 @@ module DSP
       PitchTrack.new(f0: f0, confidence: confidence, times: times, hop_seconds: hop / rate)
     end
 
-    def cumulative_mean_difference(samples, position, window, shortest, longest)
-      raw = squared_difference(samples, position, window, shortest, longest)
+    def quiet?(samples, position, window)
+      return false unless @minimum_rms.positive?
+
+      total = 0.0
+      index = 0
+      while index < window
+        value = samples[position + index]
+        total += value * value
+        index += 1
+      end
+
+      Math.sqrt(total / window) < @minimum_rms
+    end
+
+    # The cumulative mean normalization only looks back, so lags accumulate in
+    # order and the walk stops at the first qualifying dip. A frame without one
+    # has filled the whole array by the end, which the global minimum needs.
+    def search(samples, position, window, shortest, longest)
       normalized = Array.new(longest + 1, 1.0)
       running = 0.0
-
-      lag = shortest
-      while lag <= longest
-        running += raw[lag]
-        normalized[lag] = running.zero? ? 1.0 : raw[lag] * (lag - shortest + 1) / running
-        lag += 1
-      end
-
-      normalized
-    end
-
-    def squared_difference(samples, position, window, shortest, longest)
-      raw = Array.new(longest + 1, 0.0)
-
-      lag = shortest
-      while lag <= longest
-        total = 0.0
-        index = 0
-        while index < window
-          delta = samples[position + index] - samples[position + index + lag]
-          total += delta * delta
-          index += 1
-        end
-
-        raw[lag] = total
-        lag += 1
-      end
-
-      raw
-    end
-
-    def select_lag(normalized, shortest, longest)
-      lag = shortest + 1
-      while lag < longest
-        return lag if normalized[lag] < @threshold && normalized[lag] <= normalized[lag + 1]
-
-        lag += 1
-      end
-
-      global_minimum(normalized, shortest, longest)
-    end
-
-    def global_minimum(normalized, shortest, longest)
       best = shortest
-      lowest = normalized[shortest]
+      lowest = Float::INFINITY
+      chosen = nil
 
-      lag = shortest + 1
+      lag = shortest
       while lag <= longest
-        if normalized[lag] < lowest
-          lowest = normalized[lag]
+        raw = difference(samples, position, window, lag)
+        running += raw
+        value = running.zero? ? 1.0 : raw * (lag - shortest + 1) / running
+        normalized[lag] = value
+
+        if value < lowest
+          lowest = value
           best = lag
         end
 
+        previous = lag - 1
+        if chosen.nil? &&
+            previous > shortest &&
+            previous < longest &&
+            normalized[previous] < @threshold &&
+            normalized[previous] <= value
+          chosen = previous
+          break
+        end
+
         lag += 1
       end
 
-      best
+      [normalized, chosen || best]
+    end
+
+    def difference(samples, position, window, lag)
+      total = 0.0
+      index = 0
+      while index < window
+        delta = samples[position + index] - samples[position + index + lag]
+        total += delta * delta
+        index += 1
+      end
+
+      total
     end
 
     def evaluate(normalized, lag, shortest, longest, rate)

@@ -2,6 +2,8 @@
 
 require_relative "dsprb/version"
 require_relative "dsprb/errors"
+require_relative "dsprb/check"
+require_relative "dsprb/prepared"
 require_relative "dsprb/resolver"
 require_relative "dsprb/parabolic"
 require_relative "dsprb/waveform"

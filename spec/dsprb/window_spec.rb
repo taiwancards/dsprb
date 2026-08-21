@@ -98,4 +98,28 @@ RSpec.describe DSP::Window do
       expect(described_class.resolve(described_class::DEFAULT).call(8)).to(eq(described_class.hamming(8)))
     end
   end
+
+  describe "caching" do
+    # Framing asks for the same window on every frame; building it once is the
+    # difference between a negligible cost and the dominant one.
+    it "returns the same object for a repeated request" do
+      expect(DSP::Window.hamming(64)).to(be(DSP::Window.hamming(64)))
+    end
+
+    it "keeps different lengths apart" do
+      expect(DSP::Window.hamming(64)).not_to(be(DSP::Window.hamming(65)))
+    end
+
+    it "keeps different shapes apart" do
+      expect(DSP::Window.hamming(64)).not_to(be(DSP::Window.hann(64)))
+    end
+
+    it "hands out a frozen window so a caller cannot corrupt the cache" do
+      expect(DSP::Window.hamming(64)).to(be_frozen)
+    end
+
+    it "caches the rectangular window too" do
+      expect(DSP::Window.rectangular(16)).to(be(DSP::Window.rectangular(16)))
+    end
+  end
 end

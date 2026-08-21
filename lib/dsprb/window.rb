@@ -2,17 +2,19 @@
 
 module DSP
   module Window
-    # Generalized cosine windows w[i] = sum_k (-1)^k a_k cos(2 pi k i / (N - 1)).
+    # w[i] = sum_k (-1)^k a_k cos(2 pi k i / (N - 1)).
     HAMMING = [0.54, 0.46].freeze
     HANN = [0.5, 0.5].freeze
     BLACKMAN = [0.42, 0.5, 0.08].freeze
+
+    extend Prepared
 
     module_function
 
     def rectangular(length)
       assert_length!(length)
 
-      Array.new(length, 1.0)
+      Window.prepared([:rectangular, length]) { Array.new(length, 1.0).freeze }
     end
 
     def hamming(length) = cosine_sum(length, HAMMING)
@@ -23,13 +25,26 @@ module DSP
 
     def cosine_sum(length, coefficients)
       assert_length!(length)
+
+      Window.prepared([:cosine_sum, length, coefficients]) { build_cosine_sum(length, coefficients).freeze }
+    end
+
+    def build_cosine_sum(length, coefficients)
       return [1.0] if length == 1
 
       span = (length - 1).to_f
+      terms = coefficients.length
 
       Array.new(length) do |index|
         phase = 2.0 * Math::PI * index / span
-        coefficients.each_with_index.sum { |weight, term| (term.even? ? weight : -weight) * Math.cos(term * phase) }
+        total = 0.0
+        term = 0
+        while term < terms
+          total += (term.even? ? coefficients[term] : -coefficients[term]) * Math.cos(term * phase)
+          term += 1
+        end
+
+        total
       end
     end
 

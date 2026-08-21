@@ -68,6 +68,13 @@ track.each_voiced { |frequency, time, confidence| ... }
 Unvoiced frames report `0.0` rather than `nil`, so a track is always a dense numeric sequence.
 Confidence is `1 - d'(τ)`, the depth of the selected minimum.
 
+Silence carries no pitch and is most of a short recording, so `minimum_rms` skips the lag search on
+frames quieter than it and reports them unvoiced:
+
+```ruby
+DSP.pitch(signal, minimum_rms: 0.01)
+```
+
 ## Cepstral features
 
 `DSP::Mfcc` composes a power spectrum, a mel filterbank and a DCT-II. The filterbank supports
@@ -152,7 +159,7 @@ learner recordings against native templates. Its analysis stage is a pipeline ov
 **Conditioning.** The recording is high-passed to strip rumble and any DC offset, then the energy
 envelope and zero crossing rate locate the speech boundaries and the syllable onsets.
 
-**Tone.** Mandarin lexical tone *is* the fundamental frequency contour, so `DSP.pitch` carries the
+**Tone.** Mandarin lexical tone _is_ the fundamental frequency contour, so `DSP.pitch` carries the
 primary signal rather than a secondary cue. The track is cleaned of octave errors, then
 `DSP::Curve.resample` brings contours of different duration onto a fixed 16-point grid where the
 four tones become comparable shapes.
@@ -177,13 +184,20 @@ telemetry — uses the same spectral and predictive machinery.
 ## Design
 
 Every stage is an object that precomputes what it can and then freezes: `DSP::Fourier::Radix2`
-caches its twiddle factors, `DSP::MelFilterbank` its triangular bands, `DSP::Decimator` its kernel.
-They hold no mutable state, share nothing globally, and are safe to reuse across threads. Build them
-once, outside the loop.
+caches its twiddle factors, `DSP::MelFilterbank` its triangular bands, `DSP::Decimator` its kernel,
+`DSP::Lpc::Envelope` its cosine grid, `DSP::Dct::Two` its basis. They hold no mutable state and are
+safe to reuse across threads. Build them once, outside the loop.
+
+What depends on nothing but its own sizes is shared rather than rebuilt. Through `DSP::Prepared`,
+`DSP::Window.hamming`, `DSP::Decimator.for`, `DSP::Dct::Two.for` and `DSP::Lpc::Envelope.for` hand
+back one frozen instance per parameter set, so framing a signal does not pay to construct the same
+window on every frame. Argument validation is shared the same way through `DSP::Check`, so a
+rejected argument reports identically wherever it enters.
 
 Collaborators are injected rather than assumed: the transform behind a `DSP::Spectrum`, the window
-function of an MFCC sequence, the filterbank of a `DSP::Mfcc`. A different FFT backend needs only
-`#call(real, imaginary)` and `#size`.
+function of an MFCC sequence, the filterbank of a `DSP::Mfcc`. A spectrum uses `DSP::Fourier::Real`
+by default, which needs only `#power(frame)`; injecting a complex transform such as
+`DSP::Fourier::Radix2` needs `#call(real, imaginary)` and `#size`.
 
 `DSP::Waveform`, `DSP::PitchTrack`, `DSP::SpectralMoments`, `DSP::Biquad`, `DSP::Lpc::Model` and
 `DSP::Formants::Peak` are `Data` value objects: frozen, compared by value, copied with `#with`.

@@ -9,13 +9,12 @@ module DSP
     DEFAULT_FILTERS = 26
     DEFAULT_LOW_HZ = 50.0
 
-    # Keeps the logarithm of a band that collected no energy finite.
     ENERGY_FLOOR = 1e-12
 
     attr_reader :sample_rate, :size, :filters, :low, :high, :warp, :bands
 
-    # warp rescales the band centers for vocal tract length normalization:
-    # values above 1 shift the bank upwards, suiting shorter vocal tracts.
+    # warp rescales the band centers for vocal tract length normalization;
+    # above 1 the bank shifts upwards, suiting shorter vocal tracts.
     def initialize(sample_rate:, size:, filters: DEFAULT_FILTERS, low: DEFAULT_LOW_HZ, high: nil, warp: 1.0)
       @sample_rate = Float(sample_rate)
       @size = Integer(size)
@@ -51,9 +50,9 @@ module DSP
     private
 
     def validate!
-      raise ArgumentError, "filters must be positive, got #{@filters}" unless @filters.positive?
-      raise ArgumentError, "warp must be positive, got #{@warp}" unless @warp.positive?
-      raise ArgumentError, "low must be below high, got #{@low} and #{@high}" unless @low < @high
+      Check.positive!(@filters, "filters")
+      Check.positive!(@warp, "warp")
+      Check.below!(@low, @high, "low", "high")
     end
 
     def build_bands

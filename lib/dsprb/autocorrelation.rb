@@ -4,9 +4,9 @@ module DSP
   module Autocorrelation
     module_function
 
-    # Unbiased-denominator-free autocorrelation r[k] = sum_i x[i] x[i + k], k = 0..order.
+    # r[k] = sum_i x[i] x[i + k], k = 0..order, without a denominator.
     def call(frame, order)
-      raise ArgumentError, "order must be non-negative, got #{order}" if order.negative?
+      Check.non_negative!(order, "order")
 
       length = frame.length
 

@@ -12,7 +12,7 @@ module DSP
     HEADER_BYTES = 12
     CHUNK_HEADER_BYTES = 8
 
-    # Unsigned 8-bit PCM is the one depth WAVE stores with a midpoint offset.
+    # Unsigned 8-bit is the one depth WAVE stores with a midpoint offset.
     EIGHT_BIT_MIDPOINT = 128.0
 
     module_function

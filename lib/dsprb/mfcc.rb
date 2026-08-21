@@ -21,12 +21,12 @@ module DSP
       @coefficients = Integer(coefficients)
       @spectrum = spectrum || Spectrum.new(filterbank.size)
 
-      raise ArgumentError, "coefficients must be positive, got #{@coefficients}" unless @coefficients.positive?
-
+      Check.positive!(@coefficients, "coefficients")
+      @dct = Dct::Two.for(@filterbank.filters, @coefficients)
       freeze
     end
 
-    def call(power) = Dct.two(@filterbank.log_energies(power), @coefficients)
+    def call(power) = @dct.call(@filterbank.log_energies(power))
 
     def sequence(
       waveform,

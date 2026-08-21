@@ -8,8 +8,8 @@ module DSP
     module_function
 
     def frames(samples, window:, hop:)
-      raise ArgumentError, "window must be positive, got #{window}" unless window.positive?
-      raise ArgumentError, "hop must be positive, got #{hop}" unless hop.positive?
+      Check.positive!(window, "window")
+      Check.positive!(hop, "hop")
 
       out = []
       position = 0

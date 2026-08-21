@@ -2,10 +2,9 @@
 
 module DSP
   Biquad = Data.define(:b0, :b1, :b2, :a1, :a2) do
-    # Q of a Butterworth section: the maximally flat passband alignment.
+    # Maximally flat passband alignment.
     BUTTERWORTH_Q = Math.sqrt(2.0) / 2.0
 
-    # Normalized cutoff bounds, keeping the design away from DC and Nyquist.
     MINIMUM_NORMALIZED = 1e-4
     MAXIMUM_NORMALIZED = 0.49
 
@@ -36,7 +35,7 @@ module DSP
 
     private_class_method :design
 
-    # Direct form II transposed, which keeps the state to two accumulators.
+    # Direct form II transposed: two accumulators of state.
     def call(samples)
       first = 0.0
       second = 0.0
@@ -57,7 +56,7 @@ module DSP
 
     # Cascading n identical sections yields a filter of order 2n.
     def apply(samples, sections: 1)
-      raise ArgumentError, "sections must be positive, got #{sections}" unless sections.positive?
+      Check.positive!(sections, "sections")
 
       sections.times.reduce(samples) { |signal, _| call(signal) }
     end

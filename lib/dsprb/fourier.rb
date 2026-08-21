@@ -6,9 +6,7 @@ module DSP
       attr_reader :size
 
       def initialize(size)
-        @size = Integer(size)
-        raise ArgumentError, "FFT size must be a positive power of two, got #{@size}" unless power_of_two?(@size)
-
+        @size = Check.power_of_two!(Integer(size), "FFT size")
         @stages = build_stages(@size)
         freeze
       end
@@ -25,7 +23,19 @@ module DSP
           while block < @size
             index = 0
             while index < half
-              butterfly(real, imaginary, block + index, half, cosines[index], sines[index])
+              top = block + index
+              bottom = top + half
+              cosine = cosines[index]
+              sine = sines[index]
+              real_bottom = real[bottom]
+              imaginary_bottom = imaginary[bottom]
+              rotated_real = (real_bottom * cosine) - (imaginary_bottom * sine)
+              rotated_imaginary = (real_bottom * sine) + (imaginary_bottom * cosine)
+
+              real[bottom] = real[top] - rotated_real
+              imaginary[bottom] = imaginary[top] - rotated_imaginary
+              real[top] += rotated_real
+              imaginary[top] += rotated_imaginary
               index += 1
             end
 
@@ -39,8 +49,6 @@ module DSP
       end
 
       private
-
-      def power_of_two?(value) = value.positive? && (value & (value - 1)).zero?
 
       def build_stages(size)
         stages = {}
@@ -89,18 +97,84 @@ module DSP
           source += 1
         end
       end
+    end
 
-      def butterfly(real, imaginary, top, half, cosine, sine)
-        bottom = top + half
-        real_bottom = real[bottom]
-        imaginary_bottom = imaginary[bottom]
-        rotated_real = (real_bottom * cosine) - (imaginary_bottom * sine)
-        rotated_imaginary = (real_bottom * sine) + (imaginary_bottom * cosine)
+    # Transform of a real signal. The even and odd samples are packed into one
+    # complex sequence of half the length and untangled afterwards, so a real
+    # frame costs about half of the complex transform.
+    class Real
+      MINIMUM_SIZE = 4
 
-        real[bottom] = real[top] - rotated_real
-        imaginary[bottom] = imaginary[top] - rotated_imaginary
-        real[top] += rotated_real
-        imaginary[top] += rotated_imaginary
+      attr_reader :size, :bins
+
+      def initialize(size)
+        @size = Check.at_least!(Integer(size), MINIMUM_SIZE, "size")
+        @half = @size / 2
+        @inner = Radix2.new(@half)
+        @bins = @half + 1
+        @cosines = Array.new(@half) { |bin| Math.cos(-Math::PI * bin / @half) }.freeze
+        @sines = Array.new(@half) { |bin| Math.sin(-Math::PI * bin / @half) }.freeze
+        freeze
+      end
+
+      # Bins 0..size/2, the non-redundant half. The frame is read up to size
+      # samples and zero padded.
+      def call(frame)
+        real, imaginary = pack(frame)
+        @inner.call(real, imaginary)
+        untangle(real, imaginary)
+      end
+
+      def power(frame)
+        real, imaginary = call(frame)
+
+        Array.new(@bins) { |bin| (real[bin] * real[bin]) + (imaginary[bin] * imaginary[bin]) }
+      end
+
+      private
+
+      def pack(frame)
+        real = Array.new(@half, 0.0)
+        imaginary = Array.new(@half, 0.0)
+        limit = frame.length < @size ? frame.length : @size
+        index = 0
+        while index < limit
+          if index.even?
+            real[index >> 1] = frame[index].to_f
+          else
+            imaginary[index >> 1] = frame[index].to_f
+          end
+
+          index += 1
+        end
+
+        [real, imaginary]
+      end
+
+      def untangle(real, imaginary)
+        out_real = Array.new(@bins)
+        out_imaginary = Array.new(@bins)
+
+        bin = 0
+        while bin <= @half
+          low = bin == @half ? 0 : bin
+          high = (@half - bin) % @half
+
+          even_real = (real[low] + real[high]) * 0.5
+          even_imaginary = (imaginary[low] - imaginary[high]) * 0.5
+          odd_real = (imaginary[low] + imaginary[high]) * 0.5
+          odd_imaginary = (real[high] - real[low]) * 0.5
+
+          # The Nyquist twiddle is -1, which a half length table cannot hold.
+          cosine = bin == @half ? -1.0 : @cosines[bin]
+          sine = bin == @half ? 0.0 : @sines[bin]
+
+          out_real[bin] = even_real + ((odd_real * cosine) - (odd_imaginary * sine))
+          out_imaginary[bin] = even_imaginary + ((odd_real * sine) + (odd_imaginary * cosine))
+          bin += 1
+        end
+
+        [out_real, out_imaginary]
       end
     end
   end

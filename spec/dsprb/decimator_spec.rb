@@ -81,4 +81,22 @@ RSpec.describe DSP::Decimator do
   end
 
   def rms(samples) = Math.sqrt(samples.sum { |value| value * value } / samples.length)
+
+  describe ".for" do
+    it "shares one prepared decimator between callers" do
+      expect(described_class.for(3)).to(be(described_class.for(3)))
+    end
+
+    it "keeps different factors apart" do
+      expect(described_class.for(3)).not_to(be(described_class.for(4)))
+    end
+
+    it "keeps different tap counts apart" do
+      expect(described_class.for(3)).not_to(be(described_class.for(3, taps: 15)))
+    end
+
+    it "builds the same kernel as the constructor" do
+      expect(described_class.for(3).kernel).to(eq(described_class.new(3).kernel))
+    end
+  end
 end

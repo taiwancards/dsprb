@@ -7,23 +7,20 @@ module DSP
     # Conventional ceiling for adult speech; the first four formants fall below it.
     DEFAULT_MAXIMUM_HZ = 5500.0
     DEFAULT_COUNT = 4
-
-    # Envelope samples taken over [0, Nyquist].
     DEFAULT_RESOLUTION = 512
 
-    # One resonance can split into twin envelope peaks; peaks closer than this are merged.
+    # One resonance can split into twin envelope peaks; closer pairs are merged.
     DEFAULT_SEPARATION_HZ = 250.0
 
     # Peaks pinned against the band edges are artifacts of the truncated envelope.
     DEFAULT_EDGE_MARGIN_HZ = 150.0
 
-    # Below this the frame is too short to fit the predictor reliably.
     MINIMUM_SAMPLES = 40
 
     ENERGY_FLOOR = 1e-10
     LOG_FLOOR = 1e-18
 
-    attr_reader :maximum_frequency, :count, :resolution, :separation, :edge_margin
+    attr_reader :maximum_frequency, :count, :resolution, :separation, :edge_margin, :order
 
     def initialize(
       maximum_frequency: DEFAULT_MAXIMUM_HZ,
@@ -38,9 +35,11 @@ module DSP
       @separation = Float(separation)
       @edge_margin = Float(edge_margin)
 
-      raise ArgumentError, "count must be positive, got #{@count}" unless @count.positive?
-      raise ArgumentError, "resolution must be at least two, got #{@resolution}" unless @resolution >= 2
+      Check.positive!(@count, "count")
+      Check.at_least!(@resolution, 2, "resolution")
 
+      @order = (2 * @count) + 2
+      @envelope = Lpc::Envelope.for(points: @resolution, order: @order)
       freeze
     end
 
@@ -53,22 +52,19 @@ module DSP
       model = fit(reduced)
       return [] if model.nil?
 
-      merge(extrema(model.envelope(points: @resolution), reduced.sample_rate)).first(@count)
+      merge(extrema(@envelope.call(model.coefficients), reduced.sample_rate)).first(@count)
     end
 
     private
 
-    def reduce(waveform)
-      Decimator.new(Decimator.factor_for(waveform.sample_rate, 2.0 * @maximum_frequency)).call(waveform)
-    end
+    def reduce(waveform) = Decimator.to(waveform, 2.0 * @maximum_frequency)
 
     def fit(waveform)
-      order = (2 * @count) + 2
       windowed = Window.apply(waveform.samples, Window.hamming(waveform.length))
-      correlation = Autocorrelation.call(Framing.preemphasis(windowed), order)
+      correlation = Autocorrelation.call(Framing.preemphasis(windowed), @order)
       return nil if correlation[0] <= ENERGY_FLOOR
 
-      Lpc.levinson(correlation, order)
+      Lpc.levinson(correlation, @order)
     end
 
     def extrema(envelope, sample_rate)

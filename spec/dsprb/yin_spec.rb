@@ -106,4 +106,50 @@ RSpec.describe DSP::Yin do
       expect(estimator).to(be_frozen)
     end
   end
+
+  describe "the silence gate" do
+    let(:half_silent) do
+      voiced = tone(frequency: 180.0, length: sample_rate)
+      waveform(Array.new(sample_rate, 0.0) + voiced.samples)
+    end
+
+    # Skipping the lag search on frames that cannot carry a pitch is the
+    # difference between paying for a recording and paying for its speech.
+    it "reports a quiet frame unvoiced without searching it" do
+      gated = described_class.new(hop_seconds: 0.01, minimum_rms: 0.05).call(half_silent)
+      leading = gated.f0.first(gated.f0.length / 4)
+
+      expect(leading).to(all(eq(0.0)))
+    end
+
+    it "leaves the voiced frames exactly as an ungated run finds them" do
+      plain = described_class.new(hop_seconds: 0.01).call(half_silent)
+      gated = described_class.new(hop_seconds: 0.01, minimum_rms: 0.05).call(half_silent)
+
+      plain.f0.each_with_index do |value, index|
+        next unless value.positive? && gated.f0[index].positive?
+
+        expect(gated.f0[index]).to(eq(value))
+      end
+    end
+
+    it "changes nothing when left at its default" do
+      plain = described_class.new(hop_seconds: 0.01).call(half_silent)
+      explicit = described_class.new(hop_seconds: 0.01, minimum_rms: 0.0).call(half_silent)
+
+      expect(explicit.f0).to(eq(plain.f0))
+      expect(explicit.confidence).to(eq(plain.confidence))
+    end
+
+    it "silences everything when the gate is above the whole signal" do
+      gated = described_class.new(hop_seconds: 0.01, minimum_rms: 10.0).call(half_silent)
+
+      expect(gated.f0).to(all(eq(0.0)))
+      expect(gated.confidence).to(all(eq(0.0)))
+    end
+
+    it "rejects a negative gate" do
+      expect { described_class.new(minimum_rms: -1.0) }.to(raise_error(ArgumentError, /minimum_rms/))
+    end
+  end
 end

@@ -3,10 +3,7 @@
 module DSP
   Waveform = Data.define(:samples, :sample_rate) do
     def initialize(samples:, sample_rate:)
-      rate = Float(sample_rate)
-      raise ArgumentError, "sample rate must be positive, got #{rate}" unless rate.positive?
-
-      super(samples: samples, sample_rate: rate)
+      super(samples: samples, sample_rate: Check.positive!(Float(sample_rate), "sample rate"))
     end
 
     def length = samples.length

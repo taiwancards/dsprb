@@ -4,10 +4,10 @@ module DSP
   module Curve
     module_function
 
-    # Linear interpolation onto a uniform grid of the requested length, used to
-    # bring contours of differing duration onto a common time base.
+    # Linear interpolation onto a uniform grid, bringing contours of differing
+    # duration onto a common time base.
     def resample(values, length)
-      raise ArgumentError, "length must be positive, got #{length}" unless length.positive?
+      Check.positive!(length, "length")
       return Array.new(length, 0.0) if values.empty?
       return Array.new(length) { values.first.to_f } if values.length == 1 || length == 1
 

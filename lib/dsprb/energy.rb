@@ -2,13 +2,13 @@
 
 module DSP
   module Energy
-    # Keeps the logarithm of a silent frame finite, placing digital silence near -120 dB.
+    # Places digital silence near -120 dB instead of negative infinity.
     FLOOR = 1e-12
 
     module_function
 
     def frame_db(frame)
-      raise ArgumentError, "frame must not be empty" if frame.empty?
+      Check.present!(frame, "frame")
 
       total = 0.0
       index = 0
@@ -34,8 +34,8 @@ module DSP
     end
 
     def envelope_db(samples, window:, hop:)
-      raise ArgumentError, "window must be positive, got #{window}" unless window.positive?
-      raise ArgumentError, "hop must be positive, got #{hop}" unless hop.positive?
+      Check.positive!(window, "window")
+      Check.positive!(hop, "hop")
       return [] if samples.length < window
 
       running = 0.0

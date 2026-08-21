@@ -43,6 +43,30 @@ module DSP
     **untyped
   ) -> ::Array[::Array[::Float]]
 
+  module Check
+    def self.positive!: [T < _Positive] (T, ::String) -> T
+    def self.non_negative!: [T < _Negative] (T, ::String) -> T
+    def self.at_least!: [T < ::Comparable] (T, T, ::String) -> T
+    def self.power_of_two!: (::Integer, ::String) -> ::Integer
+    def self.below!: [T < ::Comparable] (T, T, ::String, ::String) -> T
+    def self.present!: [T] (T, ::String) -> T
+  end
+
+  interface _Positive
+    def positive?: () -> bool
+  end
+
+  interface _Negative
+    def negative?: () -> bool
+  end
+
+  module Prepared
+    def self.extended: (untyped) -> void
+
+    def prepared: [T] (untyped) { () -> T } -> T
+    def prepared_count: () -> ::Integer
+  end
+
   module Resolver
     def self.call: (untyped, ::Hash[::Symbol, untyped], ::String) -> untyped
   end
@@ -86,6 +110,8 @@ module DSP
   end
 
   module Window
+    extend Prepared
+
     HAMMING: ::Array[::Float]
     HANN: ::Array[::Float]
     BLACKMAN: ::Array[::Float]
@@ -97,6 +123,7 @@ module DSP
     def self.hann: (::Integer) -> ::Array[::Float]
     def self.blackman: (::Integer) -> ::Array[::Float]
     def self.cosine_sum: (::Integer, ::Array[::Float]) -> ::Array[::Float]
+    def self.build_cosine_sum: (::Integer, ::Array[::Float]) -> ::Array[::Float]
     def self.apply: (frame, ::Array[::Float]) -> ::Array[::Float]
     def self.assert_length!: (untyped) -> void
     def self.resolve: (window) -> _WindowFunction
@@ -116,6 +143,17 @@ module DSP
 
       def initialize: (::Integer) -> void
       def call: (::Array[::Float], ::Array[::Float]) -> [::Array[::Float], ::Array[::Float]]
+    end
+
+    class Real
+      MINIMUM_SIZE: ::Integer
+
+      attr_reader size: ::Integer
+      attr_reader bins: ::Integer
+
+      def initialize: (::Integer) -> void
+      def call: (frame) -> [::Array[::Float], ::Array[::Float]]
+      def power: (frame) -> spectrum
     end
   end
 
@@ -178,6 +216,17 @@ module DSP
   end
 
   module Dct
+    class Two
+      extend Prepared
+
+      attr_reader length: ::Integer
+      attr_reader count: ::Integer
+
+      def self.for: (::Integer, ::Integer) -> Two
+      def initialize: (::Integer, ::Integer) -> void
+      def call: (::Array[::Numeric]) -> ::Array[::Float]
+    end
+
     def self.two: (::Array[::Numeric], ::Integer) -> ::Array[::Float]
   end
 
@@ -205,6 +254,8 @@ module DSP
   end
 
   class Decimator
+    extend Prepared
+
     DEFAULT_TAPS: ::Integer
     CUTOFF_RATIO: ::Float
 
@@ -213,6 +264,8 @@ module DSP
     attr_reader kernel: ::Array[::Float]
 
     def self.factor_for: (::Numeric, ::Numeric) -> ::Integer
+    def self.for: (::Integer, ?taps: ::Integer) -> Decimator
+    def self.to: (Waveform, ::Numeric, ?taps: ::Integer) -> Waveform
     def initialize: (::Integer, ?taps: ::Integer) -> void
     def call: (Waveform) -> Waveform
   end
@@ -224,6 +277,17 @@ module DSP
   module Lpc
     DENOMINATOR_FLOOR: ::Float
     UNBOUNDED_MAGNITUDE: ::Float
+
+    class Envelope
+      extend Prepared
+
+      attr_reader points: ::Integer
+      attr_reader order: ::Integer
+
+      def self.for: (points: ::Integer, order: ::Integer) -> Envelope
+      def initialize: (points: ::Integer, order: ::Integer) -> void
+      def call: (::Array[::Float]) -> ::Array[::Float]
+    end
 
     class Model
       attr_reader coefficients: ::Array[::Float]
@@ -261,6 +325,7 @@ module DSP
     attr_reader resolution: ::Integer
     attr_reader separation: ::Float
     attr_reader edge_margin: ::Float
+    attr_reader order: ::Integer
 
     def initialize: (
       ?maximum_frequency: ::Numeric,
@@ -311,6 +376,7 @@ module DSP
     attr_reader threshold: ::Float
     attr_reader voiced_threshold: ::Float
     attr_reader working_rate: ::Float
+    attr_reader minimum_rms: ::Float
 
     def initialize: (
       ?minimum_frequency: ::Numeric,
@@ -318,6 +384,7 @@ module DSP
       ?hop_seconds: ::Numeric,
       ?threshold: ::Numeric,
       ?voiced_threshold: ::Numeric,
+      ?minimum_rms: ::Numeric,
       ?working_rate: ::Numeric
     ) -> void
 
