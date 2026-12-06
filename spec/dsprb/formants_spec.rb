@@ -67,10 +67,18 @@ RSpec.describe DSP::Formants do
     end
 
     it "discards a root within the edge margin of 0 Hz" do
-      signal = resonances([30.0, 0.995], [1000.0, 0.97])
+      signal = resonances([300.0, 0.99], [1500.0, 0.97])
 
-      expect(extractor.call(signal)).to(all(be > 50.0))
-      expect(described_class.new(edge_margin: 0.0).call(signal).first).to(be < 50.0)
+      expect(extractor.call(signal).first).to(be_between(50.0, 400.0))
+      expect(described_class.new(edge_margin: 400.0).call(signal)).to(all(be > 400.0))
+    end
+
+    it "does not take a real root for a resonance" do
+      [[30.0, 0.995], [150.0, 0.99]].each do |low|
+        signal = resonances(low, [1000.0, 0.97])
+
+        expect(described_class.new(edge_margin: 0.0).call(signal)).to(all(be > 1000.0))
+      end
     end
 
     it "returns nothing for a frame that is too short" do

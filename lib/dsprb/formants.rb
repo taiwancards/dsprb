@@ -81,7 +81,7 @@ module DSP
       Polynomial
         .roots(coefficients)
         .filter_map do |root|
-          next unless root.imaginary.positive?
+          next unless root.imaginary > Float::EPSILON * root.abs
 
           frequency = root.arg * nyquist / Math::PI
           bandwidth = -Math.log(root.abs) * sample_rate / Math::PI

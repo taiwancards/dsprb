@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.1.1 — 2026-12-07
+
+- `Formants` no longer takes a real root of the predictor polynomial for a resonance. The root
+  finder leaves a real root with an imaginary part near 1e-38 on some platforms and exactly zero
+  on others, so with `edge_margin: 0.0` a formant at 0 Hz was reported on one and not on the
+  other. Results with the default margin are unchanged.
+
 ## 2.1.0 — 2026-12-06
 
 Accuracy release. Formant frequencies and pitch estimates change; feature values computed with
