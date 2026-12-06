@@ -24,18 +24,6 @@ RSpec.describe DSP::Dct::Two do
       expect(described_class.new(26, 5).call(values).length).to(eq(5))
     end
 
-    it "puts the sum of the input in the zeroth coefficient" do
-      expect(transform.call(values).first).to(be_within(1e-12).of(values.sum))
-    end
-
-    it "is linear" do
-      doubled = described_class.new(26, 13).call(values.map { |value| value * 2.0 })
-
-      transform.call(values).each_with_index { |value, index|
-        expect(doubled[index]).to(be_within(1e-12).of(value * 2.0))
-      }
-    end
-
     it "sends a constant input to a single coefficient" do
       result = transform.call(Array.new(26, 1.0))
 

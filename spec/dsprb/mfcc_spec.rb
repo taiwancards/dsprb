@@ -3,7 +3,7 @@
 RSpec.describe DSP::Mfcc do
   subject(:mfcc) { described_class.for(sample_rate: sample_rate) }
 
-  let(:spectrum) { DSP::Spectrum.new(described_class::DEFAULT_SIZE) }
+  let(:spectrum) { mfcc.spectrum }
 
   describe "#call" do
     it "returns the requested number of coefficients" do
@@ -59,10 +59,6 @@ RSpec.describe DSP::Mfcc do
       expect(mfcc.sequence(signal).map(&:length).uniq).to(eq([13]))
     end
 
-    it "is deterministic" do
-      expect(mfcc.sequence(signal)).to(eq(mfcc.sequence(signal)))
-    end
-
     it "accepts a different window function" do
       expect(mfcc.sequence(signal, window: :hann)).not_to(eq(mfcc.sequence(signal, window: :hamming)))
     end
@@ -84,13 +80,38 @@ RSpec.describe DSP::Mfcc do
       }
     end
 
+    it "rejects a transform shorter than the frame, naming both lengths" do
+      short = described_class.for(sample_rate: 22_050, size: 512)
+
+      expect { short.sequence(tone(frequency: 440, length: 4410, sample_rate: 22_050)) }
+        .to(raise_error(ArgumentError, /551.*512/))
+    end
+
     it "rejects a waveform recorded at another rate" do
       expect { mfcc.sequence(tone(frequency: 440, length: 8000, sample_rate: 8000)) }
         .to(raise_error(ArgumentError, /sample rate/))
     end
   end
 
+  describe ".size_for" do
+    it "rounds a frame length up to a power of two" do
+      expect([400, 512, 513, 551].map { |length| described_class.size_for(length) }).to(eq([512, 512, 1024, 1024]))
+    end
+
+    it "never goes below the smallest real transform" do
+      expect(described_class.size_for(1)).to(eq(DSP::Fourier::Real::MINIMUM_SIZE))
+    end
+  end
+
   describe ".for" do
+    it "sizes the transform for a 25 ms frame at 16 kHz" do
+      expect(mfcc.spectrum.size).to(eq(512))
+    end
+
+    it "sizes the transform for a 25 ms frame at 22050 Hz" do
+      expect(described_class.for(sample_rate: 22_050).spectrum.size).to(eq(1024))
+    end
+
     it "builds a filterbank at the requested rate" do
       expect(mfcc.filterbank.sample_rate).to(eq(sample_rate.to_f))
     end

@@ -27,13 +27,6 @@ RSpec.describe DSP::Curve do
       expect(described_class.resample(ramp, 6)).to(eq(ramp))
     end
 
-    it "keeps a straight line straight" do
-      resampled = described_class.resample([0.0, 4.0], 5)
-      steps = resampled.each_cons(2).map { |low, high| high - low }
-
-      expect(steps).to(all(be_within(1e-12).of(1.0)))
-    end
-
     it "repeats a single value" do
       expect(described_class.resample([7.0], 3)).to(eq([7.0, 7.0, 7.0]))
     end

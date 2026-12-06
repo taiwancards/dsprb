@@ -3,42 +3,74 @@
 RSpec.describe DSP::Formants do
   subject(:extractor) { described_class.new }
 
-  def two_resonances(low:, high:, length: 2048)
-    first = resonator_response(frequency: low, radius: 0.95, length: length).first
-    second = resonator_response(frequency: high, radius: 0.95, length: length).first
+  # Formant frequency and bandwidth pairs, in Hz.
+  let(:back_rounded) { [[350, 60], [650, 80], [2400, 150], [3400, 250]] }
+  let(:mid_back) { [[570, 80], [840, 90], [2410, 160], [3400, 250]] }
+  let(:front) { [[300, 60], [2300, 100], [3000, 170], [3700, 250]] }
+  let(:broad) { [[500, 200], [1500, 300], [2500, 400], [3500, 500]] }
 
-    waveform(first.each_with_index.map { |value, index| value + second[index] })
+  # A 25 ms frame at 22050 Hz, as in the speech analysis this library serves.
+  def frame(formants, f0:)
+    signal = vowel(f0: f0, formants: formants, length: 4410, sample_rate: 22_050)
+    waveform(signal.samples[2000, 551], sample_rate: 22_050)
+  end
+
+  # Summed impulse responses of two-pole resonators, given as frequency and pole radius.
+  def resonances(*poles)
+    responses = poles.map { |frequency, radius|
+      resonator_response(frequency: frequency, radius: radius, length: 2048).first
+    }
+
+    waveform(responses.transpose.map(&:sum))
   end
 
   describe "#call" do
-    it "recovers a pair of synthetic resonances" do
-      found = extractor.call(two_resonances(low: 700.0, high: 2200.0))
+    it "separates F1 and F2 of a back rounded vowel across voice pitches" do
+      [110.0, 160.0, 220.0, 260.0].each do |f0|
+        first, second, third = extractor.call(frame(back_rounded, f0: f0))
 
-      expect(found[0]).to(be_within(100.0).of(700.0))
-      expect(found[1]).to(be_within(150.0).of(2200.0))
+        expect(first).to(be_within(35.0).of(350.0))
+        expect(second).to(be_within(65.0).of(650.0))
+        expect(third).to(be_within(100.0).of(2400.0))
+      end
+    end
+
+    it "separates F1 and F2 of a mid back vowel" do
+      first, second = extractor.call(frame(mid_back, f0: 160.0))
+
+      expect(first).to(be_within(57.0).of(570.0))
+      expect(second).to(be_within(84.0).of(840.0))
+    end
+
+    it "keeps F2 and F3 of a front vowel apart from F1" do
+      first, second, third = extractor.call(frame(front, f0: 120.0))
+
+      expect(first).to(be_within(30.0).of(300.0))
+      expect(second).to(be_within(100.0).of(2300.0))
+      expect(third).to(be_within(100.0).of(3000.0))
     end
 
     it "orders the formants by increasing frequency" do
-      found = extractor.call(two_resonances(low: 500.0, high: 1800.0))
+      found = extractor.call(frame(front, f0: 120.0))
 
       expect(found).to(eq(found.sort))
     end
 
-    it "returns at most the requested number" do
-      expect(described_class.new(count: 2).call(two_resonances(low: 700.0, high: 2200.0)).length).to(be <= 2)
+    it "returns the requested number of formants" do
+      expect(described_class.new(count: 2).call(frame(front, f0: 120.0)).length).to(eq(2))
     end
 
-    it "keeps every formant below the configured ceiling" do
-      found = described_class.new(maximum_frequency: 4000.0).call(two_resonances(low: 700.0, high: 2200.0))
+    it "reports nothing above the Nyquist frequency of the decimated rate" do
+      found = described_class.new(maximum_frequency: 2750.0).call(frame(back_rounded, f0: 120.0))
 
-      expect(found).to(all(be < 4000.0))
+      expect(found).to(all(be < 22_050 / 4 / 2.0))
     end
 
-    it "tracks a resonance as it moves" do
-      low = extractor.call(two_resonances(low: 400.0, high: 2200.0)).first
-      high = extractor.call(two_resonances(low: 900.0, high: 2200.0)).first
+    it "discards a root within the edge margin of 0 Hz" do
+      signal = resonances([30.0, 0.995], [1000.0, 0.97])
 
-      expect(high).to(be > low)
+      expect(extractor.call(signal)).to(all(be > 50.0))
+      expect(described_class.new(edge_margin: 0.0).call(signal).first).to(be < 50.0)
     end
 
     it "returns nothing for a frame that is too short" do
@@ -48,36 +80,49 @@ RSpec.describe DSP::Formants do
     it "returns nothing for a silent frame" do
       expect(extractor.call(waveform(silence(2048)))).to(eq([]))
     end
-
-    it "is deterministic" do
-      signal = two_resonances(low: 700.0, high: 2200.0)
-
-      expect(extractor.call(signal)).to(eq(extractor.call(signal)))
-    end
   end
 
   describe "#peaks" do
-    it "reports the amplitude alongside the frequency" do
-      peaks = extractor.peaks(two_resonances(low: 700.0, high: 2200.0))
+    it "reports the higher envelope level at the sharper resonance" do
+      sharp_low = extractor.peaks(resonances([700.0, 0.98], [2200.0, 0.93]))
+      sharp_high = extractor.peaks(resonances([700.0, 0.93], [2200.0, 0.98]))
 
-      expect(peaks).to(all(be_a(DSP::Formants::Peak)))
-      expect(peaks.first.frequency).to(be_within(100.0).of(700.0))
+      expect(sharp_low[0].amplitude).to(be > sharp_low[1].amplitude)
+      expect(sharp_high[1].amplitude).to(be > sharp_high[0].amplitude)
     end
 
     it "agrees with the frequencies reported by call" do
-      signal = two_resonances(low: 700.0, high: 2200.0)
+      signal = frame(front, f0: 120.0)
 
       expect(extractor.peaks(signal).map(&:frequency)).to(eq(extractor.call(signal)))
     end
   end
 
-  describe "peak merging" do
-    it "collapses peaks closer than the separation" do
-      signal = two_resonances(low: 1000.0, high: 1100.0)
-      wide = described_class.new(separation: 600.0).call(signal)
-      narrow = described_class.new(separation: 20.0).call(signal)
+  describe "bandwidths" do
+    it "estimates the bandwidths of F1 and F2 to within 30 %" do
+      [100.0, 120.0, 200.0].each do |f0|
+        first, second = extractor.peaks(frame(broad, f0: f0))
 
-      expect(wide.length).to(be <= narrow.length)
+        expect(first.bandwidth).to(be_within(60.0).of(200.0))
+        expect(second.bandwidth).to(be_within(90.0).of(300.0))
+      end
+    end
+
+    # A tenth-order fit of these vowels leaves a spare pole 1000 to 2000 Hz wide above F3.
+    it "drops every root wider than the limit" do
+      [back_rounded, mid_back].product([110.0, 160.0]).each do |formants, f0|
+        peaks = extractor.peaks(frame(formants, f0: f0))
+
+        expect(peaks.map(&:bandwidth)).to(all(be < 1000.0))
+      end
+    end
+  end
+
+  describe "deprecated options" do
+    it "accepts and ignores separation and resolution" do
+      signal = frame(back_rounded, f0: 120.0)
+
+      expect(described_class.new(separation: 600.0, resolution: 64).call(signal)).to(eq(extractor.call(signal)))
     end
   end
 
@@ -88,6 +133,10 @@ RSpec.describe DSP::Formants do
 
     it "rejects a resolution below two" do
       expect { described_class.new(resolution: 1) }.to(raise_error(ArgumentError, /resolution/))
+    end
+
+    it "rejects a negative edge margin" do
+      expect { described_class.new(edge_margin: -10) }.to(raise_error(ArgumentError, /edge_margin/))
     end
 
     it "is immutable" do

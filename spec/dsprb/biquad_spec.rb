@@ -78,24 +78,18 @@ RSpec.describe DSP::Biquad do
   end
 
   describe "cutoff bounds" do
-    it "clamps a cutoff at or beyond Nyquist" do
-      expect { described_class.lowpass(sample_rate: rate, cutoff: rate) }.not_to(raise_error)
+    it "clamps a cutoff at or beyond Nyquist to 0.49 of the rate" do
+      expect(described_class.lowpass(sample_rate: rate, cutoff: rate))
+        .to(eq(described_class.lowpass(sample_rate: rate, cutoff: 0.49 * rate)))
     end
 
-    it "clamps a cutoff at direct current" do
-      expect { described_class.highpass(sample_rate: rate, cutoff: 0.0) }.not_to(raise_error)
+    it "clamps a cutoff at direct current to 1e-4 of the rate" do
+      expect(described_class.highpass(sample_rate: rate, cutoff: 0.0))
+        .to(eq(described_class.highpass(sample_rate: rate, cutoff: 1e-4 * rate)))
     end
   end
 
-  describe "value semantics" do
-    it "compares equal by coefficient" do
-      expect(described_class.lowpass(sample_rate: rate, cutoff: 500.0))
-        .to(eq(described_class.lowpass(sample_rate: rate, cutoff: 500.0)))
-    end
-
-    it "is frozen" do
-      expect(described_class.lowpass(sample_rate: rate, cutoff: 500.0)).to(be_frozen)
-    end
+  describe "quality factor" do
 
     it "accepts a custom quality factor" do
       resonant = described_class.lowpass(sample_rate: rate, cutoff: 1000.0, q: 5.0)

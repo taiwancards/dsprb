@@ -7,7 +7,7 @@ module DSP
     # Defaults to the real-input transform; a complex one such as
     # Fourier::Radix2 may be injected instead.
     def initialize(size, transform: nil)
-      @size = Integer(size)
+      @size = Check.power_of_two!(Integer(size), "FFT size")
       @bins = (@size / 2) + 1
       @transform = transform || Fourier::Real.new(@size)
       @real_input = @transform.respond_to?(:power)

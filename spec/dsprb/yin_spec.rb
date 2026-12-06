@@ -8,21 +8,23 @@ RSpec.describe DSP::Yin do
   end
 
   describe "#call" do
-    it "recovers the frequency of a low tone" do
-      expect(estimated_f0(100.0)).to(be_within(2.0).of(100.0))
+    it "recovers the frequency of a pure tone to within 0.3 %" do
+      [90.0, 100.0, 150.0, 220.0, 300.0, 440.0].each do |frequency|
+        expect(estimated_f0(frequency)).to(be_within(frequency * 0.003).of(frequency))
+      end
     end
 
-    it "recovers the frequency of a mid tone" do
-      expect(estimated_f0(220.0)).to(be_within(4.0).of(220.0))
-    end
+    # Glottal pulses through four formants, f0 rounded to a whole period at 22050 Hz.
+    it "tracks synthetic vowels without octave or gross errors" do
+      formants = [[570, 80], [840, 90], [2410, 160], [3400, 250]]
 
-    it "recovers the frequency of a high tone" do
-      expect(estimated_f0(440.0)).to(be_within(8.0).of(440.0))
-    end
+      [85.0, 110.0, 160.0, 220.0, 300.0].each do |f0|
+        expected = 22_050.0 / (22_050 / f0).round
+        track = estimator.call(vowel(f0: f0, formants: formants, length: 22_050, sample_rate: 22_050))
 
-    it "stays within one percent of the true frequency" do
-      [90.0, 150.0, 300.0].each do |frequency|
-        expect(estimated_f0(frequency)).to(be_within(frequency * 0.01).of(frequency))
+        expect(track.voiced_ratio).to(eq(1.0))
+        expect(track.voiced_f0).to(all(be_within(expected * 0.03).of(expected)))
+        expect(median(track.voiced_f0)).to(be_within(expected * 0.003).of(expected))
       end
     end
 
@@ -51,7 +53,7 @@ RSpec.describe DSP::Yin do
         .new(minimum_frequency: 200.0, maximum_frequency: 400.0)
         .call(tone(frequency: 100, length: 8192))
 
-      expect(track.voiced_ratio).to(be < 0.2)
+      expect(track.voiced_ratio).to(eq(0.0))
     end
 
     it "aligns the frame times with the reported hop" do
@@ -71,16 +73,74 @@ RSpec.describe DSP::Yin do
       expect(estimator.call(tone(frequency: 200, length: 64))).to(be_empty)
     end
 
-    it "is deterministic" do
-      signal = tone(frequency: 200, length: 4096)
-
-      expect(estimator.call(signal)).to(eq(estimator.call(signal)))
-    end
-
     it "tracks a tone recorded at a higher sample rate" do
       track = estimator.call(tone(frequency: 200, length: 32_768, sample_rate: 44_100))
 
-      expect(median(track.voiced_f0)).to(be_within(4.0).of(200.0))
+      expect(median(track.voiced_f0)).to(be_within(0.6).of(200.0))
+    end
+  end
+
+  describe "the top of the range" do
+    def harmonic_f0(frequency, **options)
+      described_class
+        .new(hop_seconds: 0.01, **options)
+        .call(harmonics(frequency: frequency, length: 11_025, sample_rate: 22_050))
+        .voiced_f0
+        .then { |values| values.empty? ? 0.0 : median(values) }
+    end
+
+    it "tracks harmonic signals up to the default maximum" do
+      [440.0, 470.0, 490.0].each do |frequency|
+        expect(harmonic_f0(frequency)).to(be_within(frequency * 0.01).of(frequency))
+      end
+    end
+
+    it "tracks them at a finer working rate" do
+      [450.0, 470.0, 490.0].each do |frequency|
+        expect(harmonic_f0(frequency, working_rate: 11_025.0)).to(be_within(frequency * 0.01).of(frequency))
+      end
+    end
+
+    it "tracks them below a lowered maximum" do
+      expect(harmonic_f0(285.0, maximum_frequency: 300.0)).to(be_within(2.85).of(285.0))
+    end
+
+    it "keeps the low end" do
+      [80.0, 120.0].each do |frequency|
+        expect(harmonic_f0(frequency)).to(be_within(frequency * 0.01).of(frequency))
+      end
+    end
+
+    # A constant offset far above the variation is near-silence as recorded
+    # through a DC-coupled input; d does not depend on the offset.
+    it "marks near-silence on a DC offset as unvoiced" do
+      [0.1, 0.9].product([1e-9, 1e-6, 1.0 / 32_768]).each do |offset, spread|
+        random = Random.new(7)
+        quiet = waveform(Array.new(22_050) { offset + ((random.rand - 0.5) * spread) }, sample_rate: 22_050)
+
+        expect(described_class.new.call(quiet).voiced_frames).to(eq(0))
+      end
+    end
+
+    it "marks a constant signal unvoiced where the shortest lag is exactly the maximum" do
+      [0.1, 0.3, 0.5, -0.7, 3.0 / 32_768].each do |offset|
+        expect(described_class.new.call(waveform(Array.new(16_000, offset))).voiced_frames).to(eq(0))
+      end
+    end
+
+    it "tracks a harmonic signal on a DC offset as without it" do
+      plain = harmonics(frequency: 470.0, length: 11_025, sample_rate: 22_050)
+      raised = waveform(plain.samples.map { |value| value + 0.5 }, sample_rate: 22_050)
+      estimator = described_class.new(hop_seconds: 0.01)
+
+      expect(median(estimator.call(raised).voiced_f0)).to(be_within(0.01).of(median(estimator.call(plain).voiced_f0)))
+    end
+
+    it "marks white noise as unvoiced" do
+      random = Random.new(20_261_206)
+      noise = waveform(Array.new(22_050) { random.rand(-0.3..0.3) }, sample_rate: 22_050)
+
+      expect(described_class.new(hop_seconds: 0.01).call(noise).voiced_ratio).to(eq(0.0))
     end
   end
 

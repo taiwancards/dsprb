@@ -5,14 +5,7 @@ RSpec.describe DSP::Prepared do
     Class.new do
       extend(DSP::Prepared)
 
-      class << self
-        attr_reader :builds
-
-        def build(*key)
-          @builds = builds.to_i + 1
-          prepared(key) { Object.new }
-        end
-      end
+      def self.build(*key) = prepared(key) { Object.new }
     end
   end
 

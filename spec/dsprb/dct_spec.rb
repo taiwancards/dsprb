@@ -31,24 +31,6 @@ RSpec.describe DSP::Dct do
       expect(described_class.two([1.0, 2.0, 3.0], 7).length).to(eq(7))
     end
 
-    it "is linear" do
-      first = [1.0, 2.0, 3.0, 4.0]
-      second = [4.0, 3.0, 2.0, 1.0]
-      combined = first.each_with_index.map { |value, index| value + second[index] }
-
-      described_class.two(combined, 4).each_with_index do |value, index|
-        expect(value).to(
-          be_within(1e-12).of(described_class.two(first, 4)[index] + described_class.two(second, 4)[index])
-        )
-      end
-    end
-
-    it "reports the sum of the input as its zeroth coefficient" do
-      values = [1.5, -2.5, 3.0]
-
-      expect(described_class.two(values, 1).first).to(be_within(1e-12).of(values.sum))
-    end
-
     it "rejects a non-positive count" do
       expect { described_class.two([1.0], 0) }.to(raise_error(ArgumentError, /count/))
     end

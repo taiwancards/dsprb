@@ -1,7 +1,9 @@
 # frozen_string_literal: true
 
 module DSP
-  SpectralMoments = Data.define(:centroid, :spread, :skewness, :kurtosis) do
+  SpectralMoments = Data.define(:centroid, :spread, :skewness, :kurtosis)
+
+  class SpectralMoments
     # Below this the band carries no measurable energy and the moments are undefined.
     ENERGY_FLOOR = 1e-12
     VARIANCE_FLOOR = 1e-12

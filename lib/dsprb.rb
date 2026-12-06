@@ -19,6 +19,7 @@ require_relative "dsprb/mfcc"
 require_relative "dsprb/decimator"
 require_relative "dsprb/autocorrelation"
 require_relative "dsprb/lpc"
+require_relative "dsprb/polynomial"
 require_relative "dsprb/formants"
 require_relative "dsprb/pitch_track"
 require_relative "dsprb/yin"
@@ -40,12 +41,14 @@ module DSP
 
   def mfcc(
     waveform,
-    size: Mfcc::DEFAULT_SIZE,
+    size: nil,
     coefficients: Mfcc::DEFAULT_COEFFICIENTS,
     window_seconds: Mfcc::DEFAULT_WINDOW_SECONDS,
     hop_seconds: Mfcc::DEFAULT_HOP_SECONDS,
     **options
   )
+    size ||= Mfcc.size_for(waveform.seconds_to_samples(window_seconds))
+
     Mfcc
       .for(sample_rate: waveform.sample_rate, size: size, coefficients: coefficients, **options)
       .sequence(waveform, window_seconds: window_seconds, hop_seconds: hop_seconds)

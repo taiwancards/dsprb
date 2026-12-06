@@ -13,8 +13,8 @@ module DSP
     # A global minimum above this is too shallow to call the frame voiced.
     DEFAULT_VOICED_THRESHOLD = 0.35
 
-    # An order above twice the highest tracked f0, so periodicity survives while
-    # the O(window * lags) search stays cheap.
+    # A quarter of 22050 Hz, over five times the 1000 Hz needed for the default
+    # 500 Hz maximum, and low enough to keep the O(window * lags) search cheap.
     DEFAULT_WORKING_RATE = 5512.5
 
     MAXIMUM_LAG = 10_000
@@ -90,7 +90,7 @@ module DSP
           confidence << 0.0
         else
           normalized, lag = search(samples, position, window, shortest, longest)
-          frequency, weight = evaluate(normalized, lag, shortest, longest, rate)
+          frequency, weight = evaluate(normalized, lag, shortest - 1, longest, rate)
           f0 << frequency
           confidence << weight
         end
@@ -119,9 +119,13 @@ module DSP
     # The cumulative mean normalization only looks back, so lags accumulate in
     # order and the walk stops at the first qualifying dip. A frame without one
     # has filled the whole array by the end, which the global minimum needs.
+    # The lag below the range is filled only when the dip sits at the shortest
+    # lag and the refinement needs both neighbors.
     def search(samples, position, window, shortest, longest)
+      first = shortest - 1
       normalized = Array.new(longest + 1, 1.0)
-      running = 0.0
+      below = opening(samples, position, window, first)
+      running = below
       best = shortest
       lowest = Float::INFINITY
       chosen = nil
@@ -130,7 +134,7 @@ module DSP
       while lag <= longest
         raw = difference(samples, position, window, lag)
         running += raw
-        value = running.zero? ? 1.0 : raw * (lag - shortest + 1) / running
+        value = running.zero? ? 1.0 : raw * lag / running
         normalized[lag] = value
 
         if value < lowest
@@ -140,7 +144,7 @@ module DSP
 
         previous = lag - 1
         if chosen.nil? &&
-            previous > shortest &&
+            previous >= shortest &&
             previous < longest &&
             normalized[previous] < @threshold &&
             normalized[previous] <= value
@@ -151,7 +155,68 @@ module DSP
         lag += 1
       end
 
-      [normalized, chosen || best]
+      period = chosen || best
+      if period == shortest && below.positive?
+        normalized[first] = difference(samples, position, window, first) * first / below
+      end
+
+      [normalized, period]
+    end
+
+    # Sum of d(1..span), the lags the paper's mean includes below the search.
+    # With S_i the sum of the span samples after x_i and E_j the energy of the
+    # window shifted by j,
+    #
+    #   sum_{j=1..span} d(j) = span E_0 + sum_{j=1..span} E_j - 2 sum_i x_i S_i
+    #
+    # which costs one pass over the window rather than one per lag. The terms
+    # cancel to rounding residue when an offset dwarfs the variation, so x is
+    # measured from the mean of its first span + 1 samples; d does not depend
+    # on that choice.
+    def opening(samples, position, window, span)
+      reference = 0.0
+      offset = 0
+      while offset <= span
+        reference += samples[position + offset]
+        offset += 1
+      end
+
+      reference /= span + 1
+
+      ahead = 0.0
+      offset = 1
+      while offset <= span
+        ahead += samples[position + offset] - reference
+        offset += 1
+      end
+
+      energy = 0.0
+      cross = 0.0
+      current = samples[position] - reference
+      cursor = position + 1
+      limit = position + window
+      while cursor <= limit
+        value = samples[cursor]
+        energy += current * current
+        cross += current * ahead
+        ahead += samples[cursor + span] - value
+        current = value - reference
+        cursor += 1
+      end
+
+      shifted = energy
+      shifted_total = 0.0
+      offset = 0
+      while offset < span
+        entering = samples[position + window + offset] - reference
+        leaving = samples[position + offset] - reference
+        shifted += (entering * entering) - (leaving * leaving)
+        shifted_total += shifted
+        offset += 1
+      end
+
+      total = (span * energy) + shifted_total - (2.0 * cross)
+      total.negative? ? 0.0 : total
     end
 
     def difference(samples, position, window, lag)
@@ -166,8 +231,8 @@ module DSP
       total
     end
 
-    def evaluate(normalized, lag, shortest, longest, rate)
-      return [0.0, 0.0] unless lag > shortest && lag < longest
+    def evaluate(normalized, lag, first, longest, rate)
+      return [0.0, 0.0] unless lag > first && lag < longest
 
       offset = Parabolic.vertex_offset(normalized[lag - 1], normalized[lag], normalized[lag + 1])
       frequency = rate / (lag + offset)

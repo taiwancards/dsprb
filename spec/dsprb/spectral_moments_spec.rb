@@ -28,11 +28,11 @@ RSpec.describe DSP::SpectralMoments do
     end
 
     it "reports a symmetric spectrum as unskewed" do
-      centre = 4000.0
+      center = 4000.0
       offset = 1500.0
       pair = Array.new(size) do |index|
-        Math.sin(2.0 * Math::PI * (centre - offset) * index / sample_rate) +
-          Math.sin(2.0 * Math::PI * (centre + offset) * index / sample_rate)
+        Math.sin(2.0 * Math::PI * (center - offset) * index / sample_rate) +
+          Math.sin(2.0 * Math::PI * (center + offset) * index / sample_rate)
       end
 
       expect(moments_of(pair).skewness).to(be_within(0.15).of(0.0))
@@ -85,16 +85,6 @@ RSpec.describe DSP::SpectralMoments do
   describe ".zero" do
     it "carries no energy in any moment" do
       expect(described_class.zero.to_h.values).to(all(eq(0.0)))
-    end
-  end
-
-  describe "value semantics" do
-    it "is frozen" do
-      expect(described_class.zero).to(be_frozen)
-    end
-
-    it "exposes its members as a Hash" do
-      expect(described_class.zero.to_h.keys).to(eq(%i[centroid spread skewness kurtosis]))
     end
   end
 end

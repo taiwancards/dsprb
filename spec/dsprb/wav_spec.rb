@@ -40,6 +40,15 @@ RSpec.describe DSP::Wav do
       expect(decoded.samples).to(eq(samples))
     end
 
+    it "drops a trailing partial 24 bit sample" do
+      header = [DSP::Wav::PCM, 1, 16_000, 48_000, 3, 24].pack("vvVVvv")
+      truncated = described_class.decode(
+        riff(chunk("fmt ", header) + chunk("data", pack_24(quantize(samples, 23)) + "\x01\x02".b))
+      )
+
+      expect(truncated.length).to(eq(samples.length))
+    end
+
     it "reads the sample rate" do
       expect(described_class.decode(wav_bytes(samples: samples, sample_rate: 44_100)).sample_rate).to(eq(44_100.0))
     end

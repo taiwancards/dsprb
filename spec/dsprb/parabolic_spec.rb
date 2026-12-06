@@ -13,11 +13,11 @@ RSpec.describe DSP::Parabolic do
         .to(be_within(1e-12).of(0.25))
     end
 
-    it "leans towards the lower neighbour of a minimum" do
+    it "leans towards the lower neighbor of a minimum" do
       expect(described_class.vertex_offset(0.5, 0.0, 2.0)).to(be < 0.0)
     end
 
-    it "leans towards the higher neighbour of a maximum" do
+    it "leans towards the higher neighbor of a maximum" do
       expect(described_class.vertex_offset(0.5, 2.0, 1.0)).to(be > 0.0)
     end
 

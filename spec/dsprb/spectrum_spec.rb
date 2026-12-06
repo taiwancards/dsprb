@@ -22,10 +22,6 @@ RSpec.describe DSP::Spectrum do
       expect(spectrum.power(Array.new(64, 0.0)).length).to(eq(33))
     end
 
-    it "is non-negative" do
-      expect(spectrum.power(sine(frequency: 1000, length: 64))).to(all(be >= 0.0))
-    end
-
     it "zero-pads a frame shorter than the transform" do
       expect(spectrum.power([1.0])).to(all(be_within(1e-12).of(1.0)))
     end
@@ -82,10 +78,20 @@ RSpec.describe DSP::Spectrum do
       expect(spectrum.bins).to(eq(33))
     end
 
-    it "accepts an injected transform" do
-      transform = DSP::Fourier::Radix2.new(64)
+    it "rejects a size that is not a power of two at construction" do
+      expect { described_class.new(1025) }.to(raise_error(ArgumentError, /power of two, got 1025/))
+    end
 
-      expect(described_class.new(64, transform: transform).transform).to(be(transform))
+    it "gives the same power through an injected complex transform" do
+      complex = described_class.new(64, transform: DSP::Fourier::Radix2.new(64))
+
+      [sine(frequency: 1000, length: 64), sine(frequency: 700, length: 40), sine(frequency: 300, length: 100)].each do |
+          frame
+        |
+        complex.power(frame).zip(spectrum.power(frame)) { |value, expected|
+          expect(value).to(be_within(1e-9).of(expected))
+        }
+      end
     end
 
     it "is immutable" do

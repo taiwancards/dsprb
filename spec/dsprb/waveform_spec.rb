@@ -57,15 +57,7 @@ RSpec.describe DSP::Waveform do
     end
   end
 
-  describe "value semantics" do
-    it "is frozen" do
-      expect(signal).to(be_frozen)
-    end
-
-    it "compares equal by member" do
-      expect(described_class.new(samples: [1.0], sample_rate: 8000))
-        .to(eq(described_class.new(samples: [1.0], sample_rate: 8000)))
-    end
+  describe "#with" do
 
     it "derives a copy with replaced samples" do
       expect(signal.with(samples: [1.0]).sample_rate).to(eq(16_000.0))

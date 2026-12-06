@@ -108,7 +108,7 @@ module DSP
       attr_reader :size, :bins
 
       def initialize(size)
-        @size = Check.at_least!(Integer(size), MINIMUM_SIZE, "size")
+        @size = Check.power_of_two!(Check.at_least!(Integer(size), MINIMUM_SIZE, "size"), "FFT size")
         @half = @size / 2
         @inner = Radix2.new(@half)
         @bins = @half + 1

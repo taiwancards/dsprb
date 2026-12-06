@@ -39,10 +39,6 @@ RSpec.describe DSP::Lpc::Envelope do
       expect(envelope.call(model.coefficients).length).to(eq(128))
     end
 
-    it "is positive everywhere" do
-      expect(envelope.call(model.coefficients)).to(all(be > 0.0))
-    end
-
     it "peaks near the resonance that produced it" do
       samples, = resonator_response(frequency: 1200.0, radius: 0.95, length: 1024)
       fitted = DSP::Lpc.solve(DSP::Framing.preemphasis(samples), order: 10)

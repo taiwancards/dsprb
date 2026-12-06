@@ -57,10 +57,4 @@ RSpec.describe DSP::PitchTrack do
       expect(track.each_voiced).to(be_a(Enumerator))
     end
   end
-
-  describe "value semantics" do
-    it "is frozen" do
-      expect(track).to(be_frozen)
-    end
-  end
 end

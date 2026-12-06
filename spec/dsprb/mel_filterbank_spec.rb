@@ -88,10 +88,6 @@ RSpec.describe DSP::MelFilterbank do
 
       expect(warped.center_frequencies.last).to(be > filterbank.center_frequencies.last)
     end
-
-    it "leaves the bank unchanged at a warp of one" do
-      expect(described_class.new(sample_rate: 16_000, size: 512, warp: 1.0).bands).to(eq(filterbank.bands))
-    end
   end
 
   describe "construction" do

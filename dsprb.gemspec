@@ -5,7 +5,7 @@ require_relative "lib/dsprb/version"
 Gem::Specification.new do |spec|
   spec.name = "dsprb"
   spec.version = DSP::VERSION
-  spec.authors = ["Den Patin"]
+  spec.authors = ["Den Patin 丁丹旭"]
   spec.email = "hi@dpat.in"
 
   spec.summary = "Speech signal processing and acoustic feature extraction for numeric signals"
@@ -13,16 +13,16 @@ Gem::Specification.new do |spec|
     Acoustic analysis of speech in pure Ruby: WAV decoding, radix-2 FFT and power spectra,
     generalized cosine windows, mel filterbanks and MFCC, the YIN fundamental frequency
     estimator, linear predictive coding by the Levinson-Durbin recursion with formant
-    extraction from the all-pole envelope, spectral moments, Butterworth biquads,
-    windowed-sinc decimation and short-term energy measures. No dependencies, no native
-    extensions, deterministic output.
+    frequencies and bandwidths from the roots of the predictor polynomial, spectral moments,
+    Butterworth biquads, windowed-sinc decimation and short-term energy measures. No
+    dependencies, no native extensions, deterministic output.
   DESCRIPTION
 
   spec.homepage = "https://github.com/taiwancards/dsprb"
-  spec.license = "WTFPL"
-  spec.required_ruby_version = ">= 3.2"
+  spec.license = "MIT"
+  spec.required_ruby_version = ">= 3.4"
 
-  spec.files = Dir["lib/**/*.rb"] + Dir["sig/**/*.rbs"] + %w[README.md CHANGELOG.md LICENSE]
+  spec.files = Dir["lib/**/*.rb"] + Dir["sig/**/*.rbs"] + %w[README.md CHANGELOG.md LICENSE CITATION.cff]
   spec.require_paths = ["lib"]
 
   spec.add_development_dependency "rake", "~> 13.4"

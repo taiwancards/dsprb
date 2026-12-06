@@ -36,7 +36,7 @@ module DSP
 
   def self.mfcc: (
     Waveform,
-    ?size: ::Integer,
+    ?size: ::Integer?,
     ?coefficients: ::Integer,
     ?window_seconds: ::Float,
     ?hop_seconds: ::Float,
@@ -232,6 +232,7 @@ module DSP
 
   class Mfcc
     DEFAULT_COEFFICIENTS: ::Integer
+    %a{deprecated: the default size follows the frame length; see Mfcc.size_for}
     DEFAULT_SIZE: ::Integer
     DEFAULT_WINDOW_SECONDS: ::Float
     DEFAULT_HOP_SECONDS: ::Float
@@ -240,7 +241,8 @@ module DSP
     attr_reader spectrum: Spectrum
     attr_reader coefficients: ::Integer
 
-    def self.for: (sample_rate: ::Numeric, ?size: ::Integer, ?coefficients: ::Integer, **untyped) -> Mfcc
+    def self.size_for: (::Integer) -> ::Integer
+    def self.for: (sample_rate: ::Numeric, ?size: ::Integer?, ?coefficients: ::Integer, **untyped) -> Mfcc
     def initialize: (filterbank: MelFilterbank, ?coefficients: ::Integer, ?spectrum: Spectrum?) -> void
     def call: (spectrum) -> ::Array[::Float]
 
@@ -303,26 +305,40 @@ module DSP
     def self.advance: (::Array[::Float], ::Integer, ::Float) -> ::Array[::Float]
   end
 
+  module Polynomial
+    MAXIMUM_ITERATIONS: ::Integer
+    TOLERANCE: ::Float
+    STARTING_ANGLE: ::Float
+
+    def self.roots: (::Array[::Numeric]) -> ::Array[::Complex]
+  end
+
   class Formants
     class Peak
       attr_reader frequency: ::Float
       attr_reader amplitude: ::Float
+      attr_reader bandwidth: ::Float?
 
-      def self.new: (frequency: ::Float, amplitude: ::Float) -> Peak
+      def self.new: (frequency: ::Float, amplitude: ::Float, ?bandwidth: ::Float?) -> Peak
     end
 
     DEFAULT_MAXIMUM_HZ: ::Float
     DEFAULT_COUNT: ::Integer
+    %a{deprecated: ignored since 2.1.0}
     DEFAULT_RESOLUTION: ::Integer
+    %a{deprecated: ignored since 2.1.0}
     DEFAULT_SEPARATION_HZ: ::Float
     DEFAULT_EDGE_MARGIN_HZ: ::Float
+    MAXIMUM_BANDWIDTH_HZ: ::Float
     MINIMUM_SAMPLES: ::Integer
     ENERGY_FLOOR: ::Float
     LOG_FLOOR: ::Float
 
     attr_reader maximum_frequency: ::Float
     attr_reader count: ::Integer
+    %a{deprecated: ignored since 2.1.0}
     attr_reader resolution: ::Integer
+    %a{deprecated: ignored since 2.1.0}
     attr_reader separation: ::Float
     attr_reader edge_margin: ::Float
     attr_reader order: ::Integer

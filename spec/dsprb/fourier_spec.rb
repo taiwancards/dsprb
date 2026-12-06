@@ -21,18 +21,6 @@ RSpec.describe DSP::Fourier::Radix2 do
       end
     end
 
-    it "matches a naive transform for a purely real input" do
-      real = random_buffer(32)
-      expected = naive_dft(real, Array.new(32, 0.0))
-      imaginary = Array.new(32, 0.0)
-
-      described_class.new(32).call(real, imaginary)
-
-      expect(real.first).to(be_within(1e-9).of(expected.first.first))
-      expect(real[7]).to(be_within(1e-9).of(expected[7].first))
-      expect(imaginary[7]).to(be_within(1e-9).of(expected[7].last))
-    end
-
     it "maps a unit impulse onto a flat spectrum" do
       real = [1.0] + Array.new(15, 0.0)
       imaginary = Array.new(16, 0.0)

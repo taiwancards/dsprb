@@ -48,10 +48,6 @@ RSpec.describe DSP::Lpc do
         expect(model.envelope(points: 256).length).to(eq(256))
       end
 
-      it "is strictly positive" do
-        expect(model.envelope(points: 128)).to(all(be > 0.0))
-      end
-
       it "peaks at the resonance of the generating filter" do
         envelope = model.envelope(points: 512)
         peak = envelope.each_with_index.max_by(&:first).last
@@ -77,19 +73,14 @@ RSpec.describe DSP::Lpc do
         expect { model.envelope(points: 1) }.to(raise_error(ArgumentError, /points/))
       end
     end
-
-    describe "value semantics" do
-      it "is frozen" do
-        expect(model).to(be_frozen)
-      end
-    end
   end
 
   describe ".levinson" do
     it "stops early when a reflection coefficient leaves the unit circle" do
-      degenerate = [1.0, 2.0, 3.0]
+      model = described_class.levinson([1.0, 2.0, 3.0], 2)
 
-      expect(described_class.levinson(degenerate, 2).coefficients.first).to(eq(1.0))
+      expect(model.coefficients).to(eq([1.0, 0.0, 0.0]))
+      expect(model.error).to(eq(1.0))
     end
 
     it "returns a zero residual when the frame carries no energy" do

@@ -2,18 +2,24 @@
 
 module DSP
   class Formants
-    Peak = Data.define(:frequency, :amplitude)
+    Peak = Data.define(:frequency, :amplitude, :bandwidth) do
+      def initialize(frequency:, amplitude:, bandwidth: nil) = super
+    end
 
     # Conventional ceiling for adult speech; the first four formants fall below it.
     DEFAULT_MAXIMUM_HZ = 5500.0
     DEFAULT_COUNT = 4
-    DEFAULT_RESOLUTION = 512
 
-    # One resonance can split into twin envelope peaks; closer pairs are merged.
+    # Deprecated and ignored.
+    DEFAULT_RESOLUTION = 512
     DEFAULT_SEPARATION_HZ = 250.0
 
-    # Peaks pinned against the band edges are artifacts of the truncated envelope.
-    DEFAULT_EDGE_MARGIN_HZ = 150.0
+    # Praat's margin: a root this close to 0 Hz or Nyquist shapes the spectral slope.
+    DEFAULT_EDGE_MARGIN_HZ = 50.0
+
+    # Above the bandwidth of 99 % of F1 and F2 in recorded vowels, below that of the spare
+    # pole pair a tenth-order fit leaves in the wide F1-F2 gap of [i].
+    MAXIMUM_BANDWIDTH_HZ = 1000.0
 
     MINIMUM_SAMPLES = 40
 
@@ -37,9 +43,9 @@ module DSP
 
       Check.positive!(@count, "count")
       Check.at_least!(@resolution, 2, "resolution")
+      Check.non_negative!(@edge_margin, "edge_margin")
 
       @order = (2 * @count) + 2
-      @envelope = Lpc::Envelope.for(points: @resolution, order: @order)
       freeze
     end
 
@@ -52,7 +58,7 @@ module DSP
       model = fit(reduced)
       return [] if model.nil?
 
-      merge(extrema(@envelope.call(model.coefficients), reduced.sample_rate)).first(@count)
+      resonances(model.coefficients, reduced.sample_rate).first(@count)
     end
 
     private
@@ -67,42 +73,37 @@ module DSP
       Lpc.levinson(correlation, @order)
     end
 
-    def extrema(envelope, sample_rate)
+    # A pole r e^{i w} of the predictor resonates at w fs / 2 pi with a
+    # bandwidth of -ln(r) fs / pi.
+    def resonances(coefficients, sample_rate)
       nyquist = sample_rate / 2.0
-      span = envelope.length - 1
-      found = []
 
-      index = 1
-      while index < span
-        found << refine(envelope, index, nyquist, span) if rising?(envelope, index)
-        index += 1
-      end
+      Polynomial
+        .roots(coefficients)
+        .filter_map do |root|
+          next unless root.imaginary.positive?
 
-      found.compact
-    end
+          frequency = root.arg * nyquist / Math::PI
+          bandwidth = -Math.log(root.abs) * sample_rate / Math::PI
+          next unless frequency > @edge_margin && frequency < nyquist - @edge_margin
+          next unless bandwidth < MAXIMUM_BANDWIDTH_HZ
 
-    def rising?(envelope, index)
-      envelope[index] > envelope[index - 1] && envelope[index] >= envelope[index + 1]
-    end
-
-    def refine(envelope, index, nyquist, span)
-      previous = Math.log(envelope[index - 1] + LOG_FLOOR)
-      current = Math.log(envelope[index] + LOG_FLOOR)
-      following = Math.log(envelope[index + 1] + LOG_FLOOR)
-      frequency = nyquist * (index + Parabolic.vertex_offset(previous, current, following)) / span
-      return nil unless frequency > @edge_margin && frequency < nyquist - @edge_margin
-
-      Peak.new(frequency: frequency, amplitude: current)
-    end
-
-    def merge(found)
-      found.sort_by(&:frequency).each_with_object([]) do |peak, merged|
-        if merged.any? && (peak.frequency - merged.last.frequency) < @separation
-          merged[-1] = peak if peak.amplitude > merged.last.amplitude
-        else
-          merged << peak
+          Peak.new(frequency: frequency, amplitude: level(coefficients, root.arg), bandwidth: bandwidth)
         end
+        .sort_by(&:frequency)
+    end
+
+    # ln 1 / |A(e^{i w})|^2, the all-pole envelope at the resonance.
+    def level(coefficients, angle)
+      real = 0.0
+      imaginary = 0.0
+      coefficients.each_with_index do |coefficient, lag|
+        real += coefficient * Math.cos(angle * lag)
+        imaginary -= coefficient * Math.sin(angle * lag)
       end
+
+      total = (real * real) + (imaginary * imaginary)
+      Math.log((total < Lpc::DENOMINATOR_FLOOR ? Lpc::UNBOUNDED_MAGNITUDE : 1.0 / total) + LOG_FLOOR)
     end
   end
 end

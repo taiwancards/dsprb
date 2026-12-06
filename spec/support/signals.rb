@@ -30,12 +30,47 @@ module Signals
     samples = Array.new(length, 0.0)
     samples[0] = 1.0
     (1...length).each do |index|
-      previous = index >= 1 ? samples[index - 1] : 0.0
       older = index >= 2 ? samples[index - 2] : 0.0
-      samples[index] = (first * previous) + (second * older)
+      samples[index] = (first * samples[index - 1]) + (second * older)
     end
 
     [samples, [1.0, -first, -second]]
+  end
+
+  # Sum of the first harmonics of f0 at falling amplitude 1/k, all below Nyquist.
+  def harmonics(frequency:, length:, sample_rate: SAMPLE_RATE, count: 20)
+    partials = (1..count).select { |order| order * frequency < sample_rate / 2.0 }
+    samples = Array.new(length) do |index|
+      partials.sum { |order| Math.sin(2.0 * Math::PI * order * frequency * index / sample_rate) / order }
+    end
+
+    waveform(samples, sample_rate: sample_rate)
+  end
+
+  # Pulse train shaped by a glottal low-pass pole and two-pole resonators of
+  # the given frequency and bandwidth, then differentiated for lip radiation.
+  def vowel(f0:, formants:, length:, sample_rate: SAMPLE_RATE)
+    period = (sample_rate / f0).round
+    pulses = Array.new(length) { |index| (index % period).zero? ? 1.0 : 0.0 }
+    shaped = ([[0.0, 100.0]] + formants).reduce(pulses) do |signal, (frequency, bandwidth)|
+      resonate(signal, frequency, bandwidth, sample_rate)
+    end
+
+    waveform(shaped.each_cons(2).map { |earlier, later| later - earlier }, sample_rate: sample_rate)
+  end
+
+  def resonate(samples, frequency, bandwidth, sample_rate)
+    radius = Math.exp(-Math::PI * bandwidth / sample_rate)
+    first = 2.0 * radius * Math.cos(2.0 * Math::PI * frequency / sample_rate)
+    second = -(radius ** 2)
+    previous = 0.0
+    older = 0.0
+
+    samples.map do |value|
+      output = value + (first * previous) + (second * older)
+      older = previous
+      previous = output
+    end
   end
 
   def wav_bytes(samples:, sample_rate: SAMPLE_RATE, bits: 16, channels: 1, format: DSP::Wav::PCM)

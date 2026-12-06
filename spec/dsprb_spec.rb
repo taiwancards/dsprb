@@ -3,6 +3,15 @@
 RSpec.describe DSP do
   let(:signal) { tone(frequency: 220, length: 8192) }
 
+  describe "result types" do
+    it "are Data value objects, frozen and compared by value" do
+      types = [DSP::Waveform, DSP::PitchTrack, DSP::SpectralMoments, DSP::Biquad, DSP::Lpc::Model, DSP::Formants::Peak]
+
+      expect(types).to(all(be < Data))
+      expect([signal, DSP.pitch(signal), DSP::Lpc.solve(signal.samples, order: 4)]).to(all(be_frozen))
+    end
+  end
+
   describe "VERSION" do
     it "follows semantic versioning" do
       expect(DSP::VERSION).to(match(/\A\d+\.\d+\.\d+\z/))
@@ -42,7 +51,7 @@ RSpec.describe DSP do
 
     it "forwards the search range" do
       expect(described_class.pitch(signal, minimum_frequency: 300.0, maximum_frequency: 600.0).voiced_ratio)
-        .to(be < 0.2)
+        .to(eq(0.0))
     end
   end
 
@@ -56,7 +65,8 @@ RSpec.describe DSP do
     it "forwards the formant count" do
       resonant = waveform(resonator_response(frequency: 900.0, radius: 0.95, length: 2048).first)
 
-      expect(described_class.formants(resonant, count: 2).length).to(be <= 2)
+      expect(described_class.formants(resonant, count: 1)).to(eq(DSP::Formants.new(count: 1).call(resonant)))
+      expect(described_class.formants(resonant, count: 1)).not_to(eq(described_class.formants(resonant)))
     end
   end
 
@@ -72,9 +82,21 @@ RSpec.describe DSP do
     end
 
     it "forwards filterbank options" do
-      quiet = described_class.mfcc(signal, filters: 40)
+      expect(described_class.mfcc(signal, filters: 40, warp: 1.1))
+        .to(eq(DSP::Mfcc.for(sample_rate: 16_000, filters: 40, warp: 1.1).sequence(signal)))
+    end
 
-      expect(quiet.first.length).to(eq(13))
+    # 25 ms at 22050 Hz is 551 samples, which a 512 point transform cannot hold.
+    it "reads the whole 22050 Hz frame by default" do
+      recording = tone(frequency: 440, length: 11_025, sample_rate: 22_050)
+
+      expect(described_class.mfcc(recording)).to(eq(described_class.mfcc(recording, size: 1024)))
+    end
+
+    it "rejects an explicit transform shorter than the frame" do
+      recording = tone(frequency: 440, length: 11_025, sample_rate: 22_050)
+
+      expect { described_class.mfcc(recording, size: 512) }.to(raise_error(ArgumentError, /at least 551, got 512/))
     end
   end
 

@@ -2,7 +2,7 @@
 
 module DSP
   class Decimator
-    # An odd tap count keeps the FIR linear phase, so decimation adds no group delay skew.
+    # An odd tap count centers the symmetric kernel on a sample, so the output is not shifted in time.
     DEFAULT_TAPS = 31
 
     # Cutoff as a fraction of the decimated rate, leaving a transition margin below Nyquist.

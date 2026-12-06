@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+title: "dsprb: speech signal analysis in pure Ruby"
+message: "If you use this software, please cite it."
+type: software
+authors:
+  - family-names: Patin
+    given-names: Den
+    alias: 丁丹旭
+    email: hi@dpat.in
+    orcid: "https://orcid.org/0009-0009-6496-382X"
+    affiliation: Independent researcher
+    city: Taipei
+    country: TW
+repository-code: "https://github.com/taiwancards/dsprb"
+repository-artifact: "https://rubygems.org/gems/dsprb"
+abstract: >-
+  Computes acoustic features of speech from numeric signals in Ruby without native extensions:
+  power spectra, mel-frequency cepstral coefficients, YIN fundamental frequency tracks, formant
+  frequencies and bandwidths from the roots of the linear prediction polynomial, spectral moments
+  and short-term energy. It also decodes PCM and IEEE float WAV files and provides biquad filters
+  and windowed-sinc decimation for conditioning a signal before analysis.
+keywords:
+  - speech analysis
+  - acoustic phonetics
+  - signal processing
+  - formant estimation
+  - fundamental frequency
+license: MIT
+version: 2.1.0
+date-released: "2026-12-06"

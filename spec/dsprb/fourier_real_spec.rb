@@ -96,6 +96,10 @@ RSpec.describe DSP::Fourier::Real do
   end
 
   describe "construction" do
+    it "rejects an odd size whose half is a power of two" do
+      expect { described_class.new(1025) }.to(raise_error(ArgumentError, /power of two, got 1025/))
+    end
+
     it "rejects a size below the minimum" do
       expect { described_class.new(2) }.to(raise_error(ArgumentError, /at least/))
     end
