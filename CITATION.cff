@@ -11,6 +11,14 @@ authors:
     affiliation: Independent researcher
     city: Taipei
     country: TW
+doi: "10.5281/zenodo.25157819"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25157819"
+    description: Concept DOI, always resolving to the latest version
+  - type: doi
+    value: "10.5281/zenodo.25157820"
+    description: Version DOI for release 2.1.2
 repository-code: "https://github.com/taiwancards/dsprb"
 repository-artifact: "https://rubygems.org/gems/dsprb"
 abstract: >-

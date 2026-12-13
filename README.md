@@ -1,5 +1,7 @@
 # dsprb · 純 Ruby 語音訊號分析
 
+[![DOI](https://zenodo.org/badge/1319103901.svg)](https://doi.org/10.5281/zenodo.25157819)
+
 Acoustic analysis of speech in pure Ruby: WAV decoding, radix-2 FFT, generalized cosine windows,
 mel filterbanks and MFCC, YIN fundamental frequency tracking, linear prediction by the
 Levinson–Durbin recursion, formant frequencies and bandwidths from the roots of the predictor
