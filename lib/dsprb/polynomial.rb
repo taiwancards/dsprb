@@ -11,11 +11,9 @@ module DSP
 
     module_function
 
-    # Roots of c[0] z^n + c[1] z^(n-1) + ... + c[n] by the Aberth-Ehrlich
-    # iteration from a fixed circle whose radius is the geometric mean of the
-    # root moduli. Each root is updated in place as soon as its correction is
-    # known, and the walk stops when the largest relative correction is below
-    # the tolerance or after a fixed number of sweeps.
+    # Roots of c[0] z^n + ... + c[n] by Aberth-Ehrlich from a circle whose radius is the
+    # geometric mean of the root moduli. Roots update in place as soon as their correction
+    # is known; the walk stops once the largest relative correction drops below tolerance.
     def roots(coefficients)
       leading = coefficients.index { |value| !value.zero? }
       return [] if leading.nil?

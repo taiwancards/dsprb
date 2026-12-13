@@ -62,6 +62,41 @@ RSpec.describe DSP::Polynomial do
       expect(described_class.roots([0.0, 0.0])).to(eq([]))
     end
 
+    it "accepts Integer coefficients" do
+      found = sorted(described_class.roots([2, 3, 1]))
+
+      expect(found[0]).to(be_within(1e-12).of(Complex(-1.0, 0.0)))
+      expect(found[1]).to(be_within(1e-12).of(Complex(-0.5, 0.0)))
+    end
+
+    it "returns every root, zero roots included, as a Complex with Float parts" do
+      found = described_class.roots([1.0, -1.0, 0.0, 0.0])
+
+      expect(found.flat_map(&:rect)).to(all(be_a(Float)))
+    end
+
+    it "finds the roots of z^8 - 1e-12 on the circle of radius 10^-1.5" do
+      found = described_class.roots([1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1e-12])
+
+      expect(found.map(&:abs)).to(all(be_within(1e-14).of(10.0 ** -1.5)))
+      expect(found.map { |root| (root ** 8).real }).to(all(be_within(1e-24).of(1e-12)))
+    end
+
+    context("when counting corrections") do
+      before { allow(described_class).to(receive(:correct).and_call_original) }
+
+      {
+        "z^8 - 1e-12" => [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1e-12],
+        "a tenth-order predictor" => [1.0, -1.2, 0.9, -0.4, 0.2, -0.05, 0.01, 0.3, -0.2, 0.1, 0.05]
+      }.each do |name, coefficients|
+        it "stops within ten sweeps on #{name}" do
+          described_class.roots(coefficients)
+
+          expect(described_class).to(have_received(:correct).at_most(10 * (coefficients.length - 1)).times)
+        end
+      end
+    end
+
     it "is deterministic" do
       coefficients = [1.0, -1.2, 0.9, -0.4, 0.2, -0.05]
 

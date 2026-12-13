@@ -99,9 +99,8 @@ module DSP
       end
     end
 
-    # Transform of a real signal. The even and odd samples are packed into one
-    # complex sequence of half the length and untangled afterwards, so a real
-    # frame costs about half of the complex transform.
+    # Packs even and odd samples into one complex sequence of half the length and
+    # untangles the result, so a real frame costs about half a complex transform.
     class Real
       MINIMUM_SIZE = 4
 

@@ -1,9 +1,11 @@
 # frozen_string_literal: true
 
+require "json"
 require "tmpdir"
 
 require_relative "../lib/dsprb"
 require_relative "support/signals"
+require_relative "support/fixtures"
 
 RSpec.configure do |config|
   config.expect_with(:rspec) do |expectations|
@@ -16,6 +18,7 @@ RSpec.configure do |config|
   end
 
   config.include(Signals)
+  config.include(Fixtures)
 
   config.shared_context_metadata_behavior = :apply_to_host_groups
   config.disable_monkey_patching!

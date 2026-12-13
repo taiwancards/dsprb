@@ -260,15 +260,17 @@ module DSP
 
     DEFAULT_TAPS: ::Integer
     CUTOFF_RATIO: ::Float
+    TAPS_PER_FACTOR: ::Integer
 
     attr_reader factor: ::Integer
     attr_reader taps: ::Integer
     attr_reader kernel: ::Array[::Float]
 
     def self.factor_for: (::Numeric, ::Numeric) -> ::Integer
-    def self.for: (::Integer, ?taps: ::Integer) -> Decimator
-    def self.to: (Waveform, ::Numeric, ?taps: ::Integer) -> Waveform
-    def initialize: (::Integer, ?taps: ::Integer) -> void
+    def self.taps_for: (::Integer) -> ::Integer
+    def self.for: (::Integer, ?taps: ::Integer?) -> Decimator
+    def self.to: (Waveform, ::Numeric, ?taps: ::Integer?) -> Waveform
+    def initialize: (::Integer, ?taps: ::Integer?) -> void
     def call: (Waveform) -> Waveform
   end
 

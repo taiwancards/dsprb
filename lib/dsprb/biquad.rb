@@ -4,7 +4,6 @@ module DSP
   Biquad = Data.define(:b0, :b1, :b2, :a1, :a2)
 
   class Biquad
-    # Maximally flat passband alignment.
     BUTTERWORTH_Q = Math.sqrt(2.0) / 2.0
 
     MINIMUM_NORMALIZED = 1e-4

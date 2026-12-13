@@ -1,0 +1,31 @@
+{
+  "title": "dsprb: speech signal analysis in pure Ruby",
+  "description": "<p>Computes acoustic features of speech from numeric signals in Ruby without native extensions: power spectra, mel-frequency cepstral coefficients, YIN fundamental frequency tracks, formant frequencies and bandwidths from the roots of the linear prediction polynomial, spectral moments and short-term energy. It also decodes PCM and IEEE float WAV files and provides biquad filters and windowed-sinc decimation for conditioning a signal before analysis.</p><p>The code is MIT.</p>",
+  "upload_type": "software",
+  "license": "MIT",
+  "access_right": "open",
+  "version": "2.1.2",
+  "language": "eng",
+  "creators": [
+    {
+      "name": "Patin, Den",
+      "affiliation": "Independent researcher, Taipei, Taiwan",
+      "orcid": "0009-0009-6496-382X"
+    }
+  ],
+  "keywords": [
+    "speech analysis",
+    "acoustic phonetics",
+    "signal processing",
+    "formant estimation",
+    "fundamental frequency"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://rubygems.org/gems/dsprb",
+      "relation": "isIdenticalTo",
+      "resource_type": "software",
+      "scheme": "url"
+    }
+  ]
+}

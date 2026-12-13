@@ -8,21 +8,30 @@ module DSP
     # Cutoff as a fraction of the decimated rate, leaving a transition margin below Nyquist.
     CUTOFF_RATIO = 0.45
 
+    # Above factor 4 the kernel grows by this many taps per factor,
+    # so every factor keeps the response of factor 4.
+    TAPS_PER_FACTOR = 8
+
     extend Prepared
 
     attr_reader :factor, :taps, :kernel
 
     def self.factor_for(sample_rate, target) = [(sample_rate / target).floor, 1].max
 
-    def self.for(factor, taps: DEFAULT_TAPS) = prepared([factor, taps]) { new(factor, taps: taps) }
+    def self.taps_for(factor) = [DEFAULT_TAPS, (TAPS_PER_FACTOR * Integer(factor)) - 1].max
 
-    def self.to(waveform, target, taps: DEFAULT_TAPS)
+    def self.for(factor, taps: nil)
+      resolved = taps.nil? ? taps_for(factor) : Integer(taps)
+      prepared([factor, resolved]) { new(factor, taps: resolved) }
+    end
+
+    def self.to(waveform, target, taps: nil)
       self.for(factor_for(waveform.sample_rate, target), taps: taps).call(waveform)
     end
 
-    def initialize(factor, taps: DEFAULT_TAPS)
+    def initialize(factor, taps: nil)
       @factor = Check.at_least!(Integer(factor), 1, "factor")
-      @taps = Integer(taps)
+      @taps = taps.nil? ? self.class.taps_for(@factor) : Integer(taps)
 
       raise ArgumentError, "taps must be a positive odd number, got #{@taps}" unless @taps.positive? && @taps.odd?
 

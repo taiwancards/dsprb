@@ -137,6 +137,19 @@ module Signals
     end
   end
 
+  # Magnitude of the kernel's frequency response, in decibels, at a frequency in cycles per sample.
+  def response_db(kernel, frequency)
+    angle = 2.0 * Math::PI * frequency
+    real = 0.0
+    imaginary = 0.0
+    kernel.each_with_index do |coefficient, index|
+      real += coefficient * Math.cos(angle * index)
+      imaginary -= coefficient * Math.sin(angle * index)
+    end
+
+    10.0 * Math.log10((real * real) + (imaginary * imaginary))
+  end
+
   def median(values)
     sorted = values.sort
     middle = sorted.length / 2

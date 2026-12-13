@@ -82,6 +82,134 @@ RSpec.describe DSP::Decimator do
 
   def rms(samples) = Math.sqrt(samples.sum { |value| value * value } / samples.length)
 
+  describe ".taps_for" do
+    it "keeps the minimum up to a factor of four" do
+      expect((1..4).map { |factor| described_class.taps_for(factor) }).to(eq([31, 31, 31, 31]))
+    end
+
+    it "grows by eight taps per factor beyond four" do
+      expect((5..8).map { |factor| described_class.taps_for(factor) }).to(eq([39, 47, 55, 63]))
+    end
+  end
+
+  describe "default kernel up to a factor of four" do
+    it "is the 31 tap kernel" do
+      (1..4).each do |factor|
+        expect(described_class.new(factor).kernel).to(eq(described_class.new(factor, taps: 31).kernel))
+      end
+    end
+
+    it "keeps its coefficients" do
+      kernel = described_class.new(4).kernel
+
+      expect(kernel.values_at(0, 7, 15)).to(
+        match(
+          [
+            be_within(1e-15).of(-0.0015699421172322098),
+            be_within(1e-15).of(-0.01151569129946121),
+            be_within(1e-15).of(0.2252174088135526)
+          ]
+        )
+      )
+    end
+
+    it "keeps the output of decimating by four" do
+      samples = Array.new(512) do |index|
+        Math.sin(2.0 * Math::PI * 200 * index / 16_000.0) + (0.5 * Math.sin(2.0 * Math::PI * 6100 * index / 16_000.0))
+      end
+
+      reduced = DSP.decimate(waveform(samples), 4).samples
+
+      expect(reduced.values_at(0, 10, 64, 127)).to(
+        match(
+          [
+            be_within(1e-12).of(0.05893376467468915),
+            be_within(1e-12).of(0.0004832847628594122),
+            be_within(1e-12).of(0.9511330678032989),
+            be_within(1e-12).of(0.8199478855678894)
+          ]
+        )
+      )
+    end
+  end
+
+  describe "default kernel beyond a factor of four" do
+    (5..12).each do |factor|
+      context("at a factor of #{factor}") do
+        let(:kernel) { described_class.new(factor).kernel }
+        let(:nyquist) { 0.5 / factor }
+
+        it "has eight taps per factor less one" do
+          expect(kernel.length).to(eq((8 * factor) - 1))
+        end
+
+        it "passes half the new Nyquist within 0.2 dB" do
+          expect(response_db(kernel, 0.5 * nyquist)).to(be_within(0.2).of(0.0))
+        end
+
+        it "stays 50 dB down from one and a half times the new Nyquist" do
+          low = 1.5 * nyquist
+          grid = (0..800).map { |step| low + ((0.5 - low) * step / 800.0) }
+
+          expect(grid.map { |frequency| response_db(kernel, frequency) }.max).to(be <= -50.0)
+        end
+      end
+    end
+  end
+
+  describe "aliasing at a factor of eight" do
+    def gain_db(frequency)
+      reduced = described_class.new(8).call(tone(frequency: frequency, length: 44_100, sample_rate: 44_100))
+      interior = reduced.samples[16...-16]
+
+      20.0 * Math.log10(rms(interior) * Math.sqrt(2.0))
+    end
+
+    it "suppresses a tone above one and a half times the new Nyquist by 50 dB" do
+      expect(gain_db(4500.0)).to(be <= -50.0)
+    end
+
+    it "passes a tone at a quarter of the new Nyquist within 0.2 dB" do
+      expect(gain_db(44_100 / 8.0 / 8.0)).to(be_within(0.2).of(0.0))
+    end
+  end
+
+  describe "explicit taps" do
+    it "win over the default" do
+      expect(described_class.new(8, taps: 31).kernel.length).to(eq(31))
+    end
+
+    it "share a prepared decimator with the default they match" do
+      expect(described_class.for(4, taps: 31)).to(be(described_class.for(4)))
+    end
+
+    it "keep a prepared decimator apart from a default they do not match" do
+      expect(described_class.for(8, taps: 31)).not_to(be(described_class.for(8)))
+    end
+
+    it "reject an even count at any factor" do
+      expect { described_class.new(8, taps: 64) }.to(raise_error(ArgumentError, /odd/))
+    end
+
+    it "reject a count that is not positive" do
+      [0, -1, -31].each do |taps|
+        expect { described_class.new(8, taps: taps) }.to(raise_error(ArgumentError, /positive/))
+      end
+    end
+  end
+
+  describe "callers of the default" do
+    let(:signal) { tone(frequency: 300, length: 4410, sample_rate: 44_100) }
+
+    it "include DSP.decimate" do
+      expect(DSP.decimate(signal, 8).samples).to(eq(described_class.new(8, taps: 63).call(signal).samples))
+    end
+
+    it "include .to" do
+      expect(described_class.to(signal, 5512.5).samples).to(eq(described_class.new(8, taps: 63).call(signal).samples))
+    end
+  end
+
   describe ".for" do
     it "shares one prepared decimator between callers" do
       expect(described_class.for(3)).to(be(described_class.for(3)))

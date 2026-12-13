@@ -1,5 +1,82 @@
 # Changelog
 
+## 2.1.2 — 2026-12-13
+
+- `Decimator` sizes its default kernel by the factor: max(31, 8 × factor − 1) taps, which
+  `DSP::Decimator.taps_for(factor)` returns; the 8 is `Decimator::TAPS_PER_FACTOR`. The cutoff
+  stays at 0.45 of the decimated rate, and beyond factor 4, 31 taps were too few for that
+  transition. At factor 8, which takes 44.1 and 48 kHz input to the default pitch working rate,
+  the response was −1.3 dB at half the output Nyquist frequency and only −25.4 dB from 1.5 times
+  that frequency up; at factor 6, −0.7 dB and −40.8 dB. With 8 × factor − 1 taps every factor has
+  the response of factor 4.
+
+  Magnitude response at half the output Nyquist frequency, at the output Nyquist frequency and
+  its maximum from 1.5 times the output Nyquist frequency to the input Nyquist frequency:
+
+  | Factor | Taps 2.1.1 | 2.1.1                    | Taps 2.1.2 | 2.1.2                    |
+  | ------ | ---------- | ------------------------ | ---------- | ------------------------ |
+  | 4      | 31         | −0.08 / −10.3 / −52.7 dB | 31         | −0.08 / −10.3 / −52.7 dB |
+  | 5      | 31         | −0.39 / −9.4 / −50.4 dB  | 39         | −0.07 / −10.4 / −53.1 dB |
+  | 6      | 31         | −0.75 / −8.7 / −40.8 dB  | 47         | −0.06 / −10.4 / −53.4 dB |
+  | 8      | 31         | −1.35 / −8.0 / −25.4 dB  | 63         | −0.05 / −10.5 / −53.7 dB |
+  | 10     | 31         | −1.57 / −7.1 / −19.5 dB  | 79         | −0.05 / −10.5 / −53.9 dB |
+  | 12     | 31         | −1.49 / −6.3 / −15.6 dB  | 95         | −0.05 / −10.6 / −54.0 dB |
+
+- Factors 1 to 4 keep the 31 tap kernel, and their output is bit-identical with 2.1.1. 22050 Hz
+  input reaches the default working rates of `Yin` and `Formants`, 5512.5 and 11025 Hz, at
+  factors 4 and 2, so its pitch tracks and formants do not change. On 295 recordings at 22050 Hz
+  (2714 s, about 100,000 voiced frames), 63 or 127 taps at factor 4 moved the YIN f0 by a median
+  of 0.0003–0.0004 semitones, 0.02–0.03 at the 99th percentile, for 20 % and 73 % more pitch
+  time.
+- An explicit `taps:` is used as given and must still be positive and odd. `Decimator.for`
+  shares one instance per factor and resolved tap count, so `Decimator.for(4)` and
+  `Decimator.for(4, taps: 31)` are the same object.
+
+The filter computes only the samples it keeps, so the cost per output sample grows with the tap
+count. Ruby 4.0 with YJIT, median of nine runs, three interleaved rounds:
+
+| Operation                                   | 2.1.1   | 2.1.2   |
+| ------------------------------------------- | ------- | ------- |
+| `Decimator#call`, factor 4, 32,000 samples  | 2.1 ms  | 2.2 ms  |
+| `Decimator#call`, factor 4, 320,000 samples | 21.8 ms | 21.7 ms |
+| `Decimator#call`, factor 8, 32,000 samples  | 1.1 ms  | 2.2 ms  |
+| `Decimator#call`, factor 8, 320,000 samples | 10.9 ms | 21.6 ms |
+| `DSP.pitch`, 1 s synthetic vowel, 44100 Hz  | 8.0 ms  | 9.5 ms  |
+| `DSP.pitch`, 1 s synthetic vowel, 22050 Hz  | 8.0 ms  | 8.0 ms  |
+
+### Verification
+
+- `spec/oracle` compares the transforms and features with independent implementations on
+  committed fixtures: FFT at every power of two from 1 to 8192 and `Fourier::Real` from 4 to 8192
+  against `numpy.fft`, DCT-II against `scipy.fft.dct`, windows against numpy, Levinson-Durbin
+  against `numpy.linalg.solve`, polynomial roots of degrees 1–30, 40 and 60 against `numpy.roots`,
+  the decimator against `scipy.signal.firwin` and `upfirdn`, biquads against `scipy.signal.butter`
+  and `lfilter`, `Curve.resample` against `numpy.interp`, the mel filterbank and MFCC against
+  python_speech_features, and the formant pipeline against the same steps built from scipy and
+  `numpy.roots`. Tolerances follow from float64 rounding; the largest error is half of its
+  tolerance (windows), the others 0.004–0.13. `spec/fixtures/README.md` states how the fixtures
+  were generated.
+- Six vowels of the CNS11643 syllable recordings, [a], [i] and [u] from both voices, pin MFCC
+  (545 frames) and formants on real speech. They are under the Open Government Data License,
+  Taiwan, version 1.0.
+- The decimator's passband ripple up to half the new Nyquist frequency and its attenuation from
+  1.5 times that frequency up are tested for factors 2–4: +0.00 / −0.04 dB and −64.1 dB at
+  factor 2, +0.01 / −0.03 dB and −53.3 dB at factor 3, +0.04 / −0.08 dB and −52.7 dB at factor 4.
+- `Polynomial.roots` is tested with Integer coefficients, for Float parts in every root and for
+  stopping within ten sweeps.
+
+### Documentation
+
+- The README stated at least 53 dB of decimator attenuation for every factor; factor 4 gives
+  52.7 dB. It now tabulates the measured response for factors 2–12.
+- The README advised a 5000 Hz formant ceiling for male voices. The ceiling only selects the
+  integer decimation factor, which is the same for 5000 and 5500 Hz at 16, 22.05, 44.1 and
+  48 kHz, so the advice changed nothing.
+- New sections: conventions (window definitions, mel scale and filterbank construction, DCT and
+  MFCC scaling against python_speech_features, linear prediction signs, decimation kernel),
+  verification, formant accuracy on a grid of 1920 synthetic vowel frames and on the six
+  recordings against Praat, and references.
+
 ## 2.1.1 — 2026-12-07
 
 - `Formants` no longer takes a real root of the predictor polynomial for a resonance. The root

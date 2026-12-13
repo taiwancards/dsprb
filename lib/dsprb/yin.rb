@@ -116,11 +116,9 @@ module DSP
       Math.sqrt(total / window) < @minimum_rms
     end
 
-    # The cumulative mean normalization only looks back, so lags accumulate in
-    # order and the walk stops at the first qualifying dip. A frame without one
-    # has filled the whole array by the end, which the global minimum needs.
-    # The lag below the range is filled only when the dip sits at the shortest
-    # lag and the refinement needs both neighbors.
+    # The normalization only looks back, so the walk stops at the first qualifying dip; a frame
+    # without one fills the whole array, which the global minimum needs. The lag below the
+    # range is filled only when the dip is at the shortest lag and refinement needs neighbors.
     def search(samples, position, window, shortest, longest)
       first = shortest - 1
       normalized = Array.new(longest + 1, 1.0)
